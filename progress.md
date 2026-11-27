@@ -4,7 +4,7 @@ _Last updated: 27 Nov 2026_
 
 ## Status
 
-**Frontend foundation: done (v0.4, mock data).** Everything is in `frontend/`. Nothing has been committed or pushed to GitHub.
+**Frontend foundation: done (v0.4, mock data).** Everything is in `frontend/`. Pushed to GitHub (`Ramkiran2307/EchoForge`, branch `claude/project-thread-4i5rng`) on 27 Nov.
 
 ### v0.4: typography, bigger text (27 Nov)
 
