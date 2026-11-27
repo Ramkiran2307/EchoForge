@@ -1,0 +1,268 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/500.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
+@import "@fontsource-variable/fraunces/opsz.css";
+@import "@fontsource/noto-serif-devanagari/500.css";
+@import "@fontsource/noto-serif-devanagari/600.css";
+
+/* Dark mode follows a .dark class on <html>, set by the theme toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  EchoForge themes
+  Light: warm beige surfaces with orange.  Dark: near-black surfaces with orange.
+  Red is reserved for alerts. Every colour is a token, so both themes stay in sync.
+*/
+:root {
+  --bg: #f6efe4;
+  --card: #fffbf5;
+  --muted: #efe5d6;
+  --muted-fg: #776652;
+  --border: #e5d8c5;
+  --fg: #24180d;
+  --subtle: #4b3c2c;
+  --primary: #de580e;
+  --primary-hover: #c2470a;
+  --primary-text: #b4410b;
+  --primary-fg: #ffffff;
+  --primary-soft: #ffe9d4;
+  --primary-soft-fg: #9a3412;
+  --destructive: #d92d20;
+  --destructive-soft: #fde4e1;
+  --ring: #f97316;
+  --chart-2: #fdba74;
+  --chart-3: #d9c9b3;
+  --inverse: #1c1410;
+  --inverse-fg: #fff7ed;
+  --inverse-muted: #b8a894;
+  --glow: rgb(222 88 14 / 0.28);
+  --shadow-color: 38 24 13;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0a0a0a;
+  --card: #141414;
+  --muted: #1f1f1f;
+  --muted-fg: #a3a3a3;
+  --border: #2a2a2a;
+  --fg: #fafaf9;
+  --subtle: #d6d3d1;
+  --primary: #f97316;
+  --primary-hover: #fb8a3c;
+  --primary-text: #fb923c;
+  --primary-fg: #0a0a0a;
+  --primary-soft: #2a170a;
+  --primary-soft-fg: #fdba74;
+  --destructive: #f87171;
+  --destructive-soft: #2b1414;
+  --ring: #fb923c;
+  --chart-2: #9a4a14;
+  --chart-3: #3a3a3a;
+  --inverse: #1a1a1a;
+  --inverse-fg: #fafaf9;
+  --inverse-muted: #a3a3a3;
+  --glow: rgb(249 115 22 / 0.35);
+  --shadow-color: 0 0 0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-fg);
+  --color-border: var(--border);
+  --color-foreground: var(--fg);
+  --color-subtle: var(--subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-text: var(--primary-text);
+  --color-primary-foreground: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-fg);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-ring: var(--ring);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-fg);
+  --color-inverse-muted: var(--inverse-muted);
+
+  --shadow-xs: 0 1px 2px 0 rgb(var(--shadow-color) / 0.06);
+  --shadow-card: 0 1px 2px 0 rgb(var(--shadow-color) / 0.05), 0 2px 8px -2px rgb(var(--shadow-color) / 0.08);
+  --shadow-lift: 0 2px 4px 0 rgb(var(--shadow-color) / 0.06), 0 12px 28px -10px rgb(var(--shadow-color) / 0.22);
+  --shadow-float: 0 14px 40px -14px rgb(var(--shadow-color) / 0.45);
+  --shadow-glow: 0 10px 30px -6px var(--glow);
+}
+
+@theme {
+  /* Body: Inter (simple). Headings and key figures: Fraunces (elegant serif). */
+  --font-sans: "Inter Variable", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", "Noto Serif Devanagari", ui-serif, Georgia, serif;
+
+  /* Type scale, one step larger than Tailwind's default for easier reading */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.625rem;
+  --text-4xl--line-height: 1.1;
+  --text-5xl: 3.25rem;
+  --text-5xl--line-height: 1.05;
+  --text-6xl: 4.25rem;
+  --text-6xl--line-height: 1.02;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-slide-up: slide-up 420ms var(--ease-out-expo) both;
+  --animate-page-in: page-in 380ms var(--ease-out-expo) both;
+  --animate-pop-in: pop-in 320ms var(--ease-spring) both;
+  --animate-wave: wave 1.8s ease-out infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-up {
+    from { transform: translateY(24px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes page-in {
+    from { transform: translateY(10px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { transform: scale(0.92); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  @keyframes wave {
+    0% { transform: scale(1); opacity: 0.45; }
+    100% { transform: scale(1.75); opacity: 0; }
+  }
+  @keyframes grow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  @keyframes grow-y {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background: var(--bg);
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-variant-numeric: lining-nums;
+    letter-spacing: -0.015em;
+  }
+  ::selection {
+    background: var(--primary-soft);
+    color: var(--primary-soft-fg);
+  }
+}
+
+/* Children fade up one after another when a screen opens */
+.stagger > * {
+  animation: slide-up 520ms var(--ease-out-expo) both;
+}
+.stagger > *:nth-child(1) { animation-delay: 30ms; }
+.stagger > *:nth-child(2) { animation-delay: 80ms; }
+.stagger > *:nth-child(3) { animation-delay: 130ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 230ms; }
+.stagger > *:nth-child(6) { animation-delay: 280ms; }
+.stagger > *:nth-child(7) { animation-delay: 330ms; }
+.stagger > *:nth-child(8) { animation-delay: 380ms; }
+.stagger > *:nth-child(n + 9) { animation-delay: 420ms; }
+
+/* Scroll reveal on the landing page (class added by useReveal) */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 700ms var(--ease-out-expo), transform 700ms var(--ease-out-expo);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Interactive cards lift slightly on hover and press in on tap */
+.lift {
+  transition: transform 220ms var(--ease-out-expo), box-shadow 220ms var(--ease-out-expo), background-color 200ms;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+  }
+}
+.lift:active {
+  transform: scale(0.985);
+}
+
+/* Theme switch: circular reveal from the toggle (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+.hold-target {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}
