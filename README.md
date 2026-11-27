@@ -8,9 +8,6 @@ This repository holds the frontend prototype, which runs on mock data.
 - `progress.md`: what has been built so far and what comes next.
 - `docs/screenshots/`: current screens on desktop and phone, in light and dark themes.
 
-![Desktop layout](docs/screenshots/desktop-v5.png)
-
-![Phone screens](docs/screenshots/app-screens-v4.png)
 
 ## Run it
 
