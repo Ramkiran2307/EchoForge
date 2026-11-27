@@ -4,7 +4,24 @@ _Last updated: 27 Nov 2026_
 
 ## Status
 
-**Frontend foundation: done (v0.4, mock data).** Everything is in `frontend/`. Pushed to GitHub (`Ramkiran2307/EchoForge`, branch `claude/project-thread-4i5rng`) on 27 Nov.
+**Frontend foundation: done (v0.5, mock data).** Everything is in `frontend/`. Pushed to GitHub (`Ramkiran2307/EchoForge`, branch `main`) on 27 Nov, up to v0.5.
+
+### v0.5: desktop layout (27 Nov)
+
+Feedback on v0.4: the app looked phone-only. It now adapts to the screen:
+- **Phones and small tablets (under 1024px wide):** unchanged. Phone-width column, bottom tab bar, mic docked at the bottom.
+- **Laptops and desktops (1024px and wider):** a fixed **left sidebar** with the logo, theme toggle, the six sections (with a sliding highlight), the **hold-to-talk mic** (available on every screen), and the shop name with a log-out button. The bottom tab bar is hidden.
+- Content is centred in a wide column (up to 1152px, 1280px on very large screens) with bigger page titles.
+- **Multi-column sections on desktop:**
+  - Home: today's sales and udhaar side by side (the udhaar card also lists the three biggest dues); the three alert cards sit in a row (two per row at 1024px).
+  - Khata: customer list with a summary panel on the right (total udhaar, late dues, settled customers, average Bharosa).
+  - Customer detail: balance and actions on the left, entries on the right (from 1280px).
+  - Stock: stats in one row, filter chips wrap, items in two columns.
+  - Calls: all summary numbers in one row, call cards in two columns.
+  - Lending Passport: passport card, tips and share button on the left, sales chart, health numbers (four per row) and score breakdown on the right (from 1280px).
+  - Settings: the two settings cards side by side; Save and Log out aligned to the right.
+- The voice confirmation opens as a **centred dialog** on desktop instead of a bottom sheet, and the live transcript appears over the content area.
+- Colours, fonts and transitions are unchanged. No new packages.
 
 ### v0.4: typography, bigger text (27 Nov)
 

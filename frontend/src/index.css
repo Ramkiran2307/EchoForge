@@ -202,6 +202,11 @@
 }
 
 /* Children fade up one after another when a screen opens */
+/* Shared page column: phone padding, wider and centred on desktop */
+.page-wrap {
+  @apply mx-auto w-full max-w-6xl px-4 lg:px-8 2xl:max-w-7xl;
+}
+
 .stagger > * {
   animation: slide-up 520ms var(--ease-out-expo) both;
 }

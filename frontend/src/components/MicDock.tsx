@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Mic, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { useApp } from '../context/AppContext'
@@ -40,10 +41,13 @@ export function MicDock({ big = false }: { big?: boolean }) {
     wordTimer.current = null
   }
 
-  useEffect(() => () => {
-    clearTimer()
-    stopSpeaking()
-  }, [])
+  useEffect(
+    () => () => {
+      clearTimer()
+      stopSpeaking()
+    },
+    [],
+  )
 
   // Leaving the screen closes any open voice sheet
   useEffect(() => {
@@ -119,13 +123,55 @@ export function MicDock({ big = false }: { big?: boolean }) {
   const listening = stage === 'listening'
   const sheetOpen = stage === 'confirm' || stage === 'pick' || stage === 'retry'
 
+  // The desktop sidebar provides a slot for the mic; it exists once the shell has mounted.
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => setSlot(document.getElementById('sidebar-mic')), [])
+
+  const micButton = (size: 'big' | 'small') => (
+    <div className="relative">
+      {listening && (
+        <>
+          <span className="absolute inset-0 animate-wave rounded-full bg-primary/40" />
+          <span className="absolute inset-0 animate-wave rounded-full bg-primary/30 [animation-delay:0.6s]" />
+        </>
+      )}
+      <button
+        type="button"
+        aria-label={t('holdToTalk')}
+        className={cn(
+          'hold-target relative grid place-items-center rounded-full bg-gradient-to-b from-primary to-primary-hover text-primary-foreground shadow-glow ring-4 ring-card transition-[transform,box-shadow] duration-300 ease-spring',
+          size === 'big' ? 'size-[88px]' : 'size-14',
+          listening ? 'scale-110' : 'hover:scale-105 active:scale-95',
+        )}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          start()
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && stage === 'idle') {
+            e.preventDefault()
+            start()
+          }
+        }}
+        onKeyUp={(e) => {
+          if (e.key === ' ' || e.key === 'Enter') release()
+        }}
+      >
+        <Mic className={size === 'big' ? 'size-9' : 'size-6'} strokeWidth={2} />
+      </button>
+    </div>
+  )
+
   return (
     <>
       {/* Live transcript while holding */}
       {(stage === 'listening' || stage === 'thinking') && (
         <>
           <div className="fixed inset-0 z-[45] animate-fade-in bg-black/40 backdrop-blur-[2px]" aria-hidden />
-          <div className="fixed inset-x-0 bottom-[230px] z-[46] mx-auto w-full max-w-[480px] px-4">
+          <div className="fixed inset-x-0 bottom-[230px] z-[46] mx-auto w-full max-w-[480px] px-4 lg:bottom-auto lg:left-64 lg:top-[22vh] lg:max-w-xl">
             <div className="animate-slide-up rounded-xl border border-border bg-card p-4 shadow-float">
               <p className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <span className={cn('size-2 rounded-full', listening ? 'animate-pulse bg-destructive' : 'animate-pulse bg-primary')} />
@@ -156,9 +202,7 @@ export function MicDock({ big = false }: { big?: boolean }) {
                 <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
                 <div>
                   <SheetTitle className="text-xl font-semibold">Thoda shor hai, ek baar phir boliye.</SheetTitle>
-                  <SheetDescription className="text-sm text-muted-foreground">
-                    Confidence {Math.round(script.confidence * 100)}%. Nothing was saved.
-                  </SheetDescription>
+                  <SheetDescription className="text-sm text-muted-foreground">Confidence {Math.round(script.confidence * 100)}%. Nothing was saved.</SheetDescription>
                 </div>
               </div>
               <Button size="lg" className="mt-4 w-full" onClick={() => close()}>
@@ -241,7 +285,7 @@ export function MicDock({ big = false }: { big?: boolean }) {
       {/* Home: a docked panel with the large mic. Other screens: a floating button. */}
       {big && (
         <div
-          className="fixed inset-x-0 bottom-[57px] z-30 mx-auto h-[150px] w-full max-w-[480px] border-t border-border bg-card transition-colors duration-300"
+          className="fixed inset-x-0 bottom-[57px] z-30 mx-auto h-[150px] w-full max-w-[480px] border-t border-border bg-card transition-colors duration-300 lg:hidden"
           style={{ backgroundImage: 'radial-gradient(60% 90% at 50% 100%, var(--glow), transparent 70%)' }}
           aria-hidden
         />
@@ -249,48 +293,25 @@ export function MicDock({ big = false }: { big?: boolean }) {
       {(stage === 'idle' || listening) && (
         <div
           className={cn(
-            'pointer-events-none fixed inset-x-0 z-[47] mx-auto flex w-full max-w-[480px] flex-col',
+            'pointer-events-none fixed inset-x-0 z-[47] mx-auto flex w-full max-w-[480px] flex-col lg:hidden',
             big ? 'bottom-[75px] items-center' : 'bottom-[76px] items-end pr-4',
           )}
         >
-          <div className="pointer-events-auto relative">
-            {listening && (
-              <>
-                <span className="absolute inset-0 animate-wave rounded-full bg-primary/40" />
-                <span className="absolute inset-0 animate-wave rounded-full bg-primary/30 [animation-delay:0.6s]" />
-              </>
-            )}
-            <button
-              type="button"
-              aria-label={t('holdToTalk')}
-              className={cn(
-                'hold-target relative grid place-items-center rounded-full bg-gradient-to-b from-primary to-primary-hover text-primary-foreground shadow-glow ring-4 ring-card transition-[transform,box-shadow] duration-300 ease-spring',
-                big ? 'size-[88px]' : 'size-14',
-                listening ? 'scale-110' : 'hover:scale-105 active:scale-95',
-              )}
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId)
-                start()
-              }}
-              onPointerUp={release}
-              onPointerCancel={release}
-              onContextMenu={(e) => e.preventDefault()}
-              onKeyDown={(e) => {
-                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && stage === 'idle') {
-                  e.preventDefault()
-                  start()
-                }
-              }}
-              onKeyUp={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') release()
-              }}
-            >
-              <Mic className={big ? 'size-9' : 'size-6'} strokeWidth={2} />
-            </button>
-          </div>
+          <div className="pointer-events-auto">{micButton(big ? 'big' : 'small')}</div>
           {big && <span className="mt-2 text-sm font-medium text-muted-foreground">{listening ? t('releaseToStop') : t('holdToTalk')}</span>}
         </div>
       )}
+
+      {/* Desktop: the mic lives in the sidebar on every screen */}
+      {slot &&
+        createPortal(
+          <>
+            {micButton('big')}
+            <p className="mt-3 text-sm font-semibold">{listening ? t('releaseToStop') : t('holdToTalk')}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Hold the mic, or focus it and hold Space. Speak in Hindi, English or Hinglish.</p>
+          </>,
+          slot,
+        )}
     </>
   )
 }

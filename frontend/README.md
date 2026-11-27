@@ -1,6 +1,6 @@
 # EchoForge frontend
 
-Mobile-first web app for kirana owners: voice khata, stock, AI collection calls and a Lending Passport.
+Responsive web app for kirana owners: voice khata, stock, AI collection calls and a Lending Passport. Phones get a bottom tab bar and a docked mic; screens 1024px and wider get a left sidebar with the mic and multi-column sections.
 Runs entirely on mock data for now. Styling: Tailwind CSS v4 with shadcn/ui-style components, Fraunces display font for headings and key numbers with Inter for body text, beige/orange light theme and black/orange dark theme (toggle in the header or Settings).
 
 ## Run it

@@ -6,9 +6,11 @@ This repository holds the frontend prototype, which runs on mock data.
 
 - `frontend/`: React 19, TypeScript, Vite and Tailwind CSS v4 app. See [frontend/README.md](frontend/README.md) to run it.
 - `progress.md`: what has been built so far and what comes next.
-- `docs/screenshots/`: current screens in light and dark themes.
+- `docs/screenshots/`: current screens on desktop and phone, in light and dark themes.
 
-![App screens](docs/screenshots/app-screens-v4.png)
+![Desktop layout](docs/screenshots/desktop-v5.png)
+
+![Phone screens](docs/screenshots/app-screens-v4.png)
 
 ## Run it
 

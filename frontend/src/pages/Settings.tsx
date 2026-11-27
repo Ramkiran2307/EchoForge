@@ -24,7 +24,7 @@ export default function Settings() {
   return (
     <div>
       <PageHeader title={t('settings')} subtitle={settings.shopName} />
-      <div className="stagger space-y-3 px-4 pt-4">
+      <div className="page-wrap stagger space-y-3 pt-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0 lg:pt-6">
         <Card className="divide-y divide-border">
           <Field label="Appearance" hint="Light is beige and orange. Dark is black and orange.">
             <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup">
@@ -73,13 +73,15 @@ export default function Settings() {
           </Field>
         </Card>
 
-        <Button size="lg" className="w-full" onClick={() => toast.success('Settings saved')}>
-          Save changes
-        </Button>
-        <Button size="lg" variant="ghost" className="w-full text-destructive hover:bg-destructive-soft" onClick={() => navigate('/')}>
-          <LogOut className="size-4" /> {t('logout')}
-        </Button>
-        <p className="pb-2 text-center text-xs text-muted-foreground">EchoForge v0.2 · prototype with sample data</p>
+        <div className="space-y-3 lg:col-span-2 lg:flex lg:flex-row-reverse lg:items-center lg:gap-3 lg:space-y-0">
+          <Button size="lg" className="w-full lg:w-auto lg:px-8" onClick={() => toast.success('Settings saved')}>
+            Save changes
+          </Button>
+          <Button size="lg" variant="ghost" className="w-full text-destructive hover:bg-destructive-soft lg:w-auto" onClick={() => navigate('/')}>
+            <LogOut className="size-4" /> {t('logout')}
+          </Button>
+          <p className="pb-2 text-center text-xs text-muted-foreground lg:mr-auto lg:pb-0 lg:text-left">EchoForge v0.5 · prototype with sample data</p>
+        </div>
       </div>
     </div>
   )

@@ -42,22 +42,22 @@ export default function Calls() {
   return (
     <div>
       <PageHeader title={t('calls')} subtitle={`AI assistant · every ${settings.callDay} · 8 AM–7 PM`} />
-      <div className="stagger space-y-3 px-4 pt-4">
-        <Card className="p-4">
-          <div className="flex items-center justify-between gap-3">
+      <div className="page-wrap stagger space-y-3 pt-4 lg:space-y-5 lg:pt-6">
+        <Card className="p-4 lg:grid lg:grid-cols-[1.3fr_1fr_1fr] lg:items-center lg:gap-6 lg:p-6">
+          <div className="flex items-center justify-between gap-3 lg:border-r lg:border-border lg:pr-6">
             <Stat label={`Next calls · ${settings.callDay}`} value={<Money value={dueScheduled} />} hint={`${scheduled.length} customers to call`} />
             <Button onClick={() => toast(`${scheduled.length} calls started (demo)`)}>
               <PhoneOutgoing className="size-4" /> Call now
             </Button>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4">
+          <div className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4 lg:col-span-2 lg:mt-0 lg:gap-6 lg:border-0 lg:pt-0">
             <Stat label={t('promisedAmt')} value={<Money value={promisedAmt} />} hint={`${promised.length} promises`} tone="primary" />
             <Stat label={t('recovered')} value={<Money value={recovered} />} hint={`${answered} of ${done.length} calls answered`} />
           </div>
         </Card>
 
         <Tabs defaultValue="scheduled">
-          <TabsList>
+          <TabsList className="lg:max-w-xl">
             {lists.map((l) => (
               <TabsTrigger key={l.key} value={l.key}>
                 {l.label}
@@ -66,7 +66,7 @@ export default function Calls() {
             ))}
           </TabsList>
           {lists.map((l) => (
-            <TabsContent key={l.key} value={l.key} className="stagger mt-3 space-y-3">
+            <TabsContent key={l.key} value={l.key} className="stagger mt-3 space-y-3 lg:mt-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
               {l.items.map((call) => (
                 <CallCard key={call.id} call={call} customer={customers.find((c) => c.id === call.customerId)!} shop={settings.shopName} />
               ))}

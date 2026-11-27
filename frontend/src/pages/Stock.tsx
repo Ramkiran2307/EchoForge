@@ -39,20 +39,20 @@ export default function Stock() {
   return (
     <div>
       <PageHeader title={t('stock')} subtitle={`${items.length} ${t('items').toLowerCase()}`} />
-      <div className="stagger space-y-3 px-4 pt-4">
+      <div className="page-wrap stagger space-y-3 pt-4 lg:space-y-5 lg:pt-6">
         <Card className="grid grid-cols-3 divide-x divide-border">
-          <div className="p-3.5">
+          <div className="p-3.5 lg:p-6">
             <Stat label={t('stockValue')} value={rupeeShort(totalValue)} />
           </div>
-          <div className="p-3.5">
+          <div className="p-3.5 lg:p-6">
             <Stat label={t('reorder')} value={reorderCount} tone={reorderCount ? 'destructive' : 'default'} />
           </div>
-          <div className="p-3.5">
+          <div className="p-3.5 lg:p-6">
             <Stat label={`${t('dead')} stock`} value={rupeeShort(deadValue)} tone={deadValue ? 'destructive' : 'default'} />
           </div>
         </Card>
 
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Filter">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter">
           {chips.map((ch) => (
             <button
               key={ch.key}
@@ -70,13 +70,13 @@ export default function Stock() {
         </div>
 
         <Card className="overflow-hidden">
-          <ul key={filter} className="stagger divide-y divide-border">
+          <ul key={filter} className="stagger divide-y divide-border lg:-mb-px lg:grid lg:grid-cols-2 lg:divide-y-0">
             {shown.map(({ item, info }) => {
               const days = info.daysLeft
               const dead = info.tag === 'dead'
               const low = !dead && days <= 3
               return (
-                <li key={item.id} className="p-4">
+                <li key={item.id} className="p-4 lg:border-b lg:border-border lg:p-5 lg:odd:border-r">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
