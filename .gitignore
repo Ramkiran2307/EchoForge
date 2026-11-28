@@ -1,0 +1,9 @@
+node_modules/
+.vercel
+dist/
+.env*
+!.env.example
+supabase/.temp/
+backend/supabase/.temp/
+start.bat
+.DS_Store
