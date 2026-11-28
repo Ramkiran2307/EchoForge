@@ -822,7 +822,9 @@
     });
 
     // hero: phone drifts as hero scrolls away
-    gsap.to(".hero__phone-wrap", { y: 90, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true } });
+    // yPercent, not y: the intro animates y (80 → 0), and sharing it made the scroll tween
+    // record 80 as its "top" value, so the phone never came back up when scrolling back.
+    gsap.fromTo(".hero__phone-wrap", { yPercent: 0 }, { yPercent: 14, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true } });
 
     // statement paragraph: grey → ink, word by word
     $$("[data-fill]").forEach((p) => {
