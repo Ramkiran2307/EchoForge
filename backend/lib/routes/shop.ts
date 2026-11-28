@@ -27,6 +27,7 @@ const patch = z.object({
   name: z.string().trim().min(1).max(120).optional(), owner: z.string().trim().max(120).optional(),
   area: z.string().trim().max(120).optional(), upi: z.string().trim().max(120).regex(/^(?:[\w.-]+@[\w.-]+)?$/).optional(),
   settings: settings.optional(),
+  sample: z.boolean().optional(),
 });
 
 export const shop = endpoint(["PATCH", "DELETE", "POST"], async (req) => {
@@ -60,7 +61,13 @@ export const shop = endpoint(["PATCH", "DELETE", "POST"], async (req) => {
     if (!result.data) throw new ApiError(404, "customer_not_found", "Customer not found.");
     return { data: { saved: true } };
   }
-  const input = patch.parse(data);
+  const { sample, ...input } = patch.parse(data);
+  // "Start with sample data" (first-run shop setup): fill an empty shop before the
+  // owner's own name and settings are applied, so theirs win. Skips shops that have data.
+  if (sample) {
+    const seeded = await scope.db.rpc("kathai_seed_sample", { p_owner: scope.ownerId });
+    if (seeded.error) dbError(seeded.error);
+  }
   const result = await scope.db.rpc("kathai_patch_shop", { p_shop: scope.shopId, p_patch: input });
   if (result.error) dbError(result.error);
   return { data: { saved: true } };
