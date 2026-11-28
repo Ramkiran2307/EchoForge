@@ -155,9 +155,38 @@
   const STOP = new Set(["ji", "ko", "ne", "ka", "ki", "ke", "se", "mein", "me", "aur", "and", "bhi", "ek", "wale", "wala", "wali", "hai", "hain", "tha", "the", "kar", "karo", "rs", "ab", "abhi", "toh", "to", "bhai", "didi", "sahab", "please", "sir", "madam", "is", "us", "yeh", "woh"]);
   const QTY_UNITS = { kilo: "kg", kg: "kg", kilogram: "kg", g: "g", gm: "g", gram: "g", grams: "g", litre: "l", liter: "l", l: "l", ml: "ml", packet: "pc", packets: "pc", pkt: "pc", piece: "pc", pieces: "pc", pc: "pc", dabba: "pc", dabbe: "pc", bottle: "pc", bori: "bori", carton: "carton", cartons: "carton", peti: "carton", box: "carton", darjan: "dozen" };
 
-  function findItems(toks, items) {
+  /* "100 ka namak", "20 rupaye ki chai patti", "₹50 ka Kurkure": the shopkeeper says the money
+     value himself. The item is written down as spoken, so any item works without a price list,
+     and it never touches stock. "48 ka carton" (pack size) and "Atta 45 ka kar do" (price) stay as before. */
+  const MONEY_WORDS = new Set(["rs", "rupaya", "rupaiya", "rupee"]);
+  const VERBS = new Set(["liya", "liye", "li", "lena", "diya", "diye", "di", "dena", "de", "gaya", "gaye", "gayi", "likh", "likho", "likhna", "becha", "beche", "bika", "kharida", "kharide", "le", "lo", "thi"]);
+  const titleCase = (s) => s.replace(/(^|\s)(\p{L})/gu, (_, sp, c) => sp + c.toUpperCase());
+  function findAmountLines(toks) {
+    const lines = [], used = new Set();
+    for (let i = 0; i < toks.length; i++) {
+      if (typeof toks[i] !== "object" || String(toks[i].n).length === 10) continue;
+      let j = i + 1;
+      if (MONEY_WORDS.has(toks[j])) j++;
+      if (!["ka", "ki", "ke"].includes(toks[j])) continue;
+      j++;
+      if (["carton", "cartons", "box", "peti", "dabba"].includes(toks[j])) continue;
+      const words = [];
+      while (j < toks.length && words.length < 4) {
+        const w = toks[j];
+        if (typeof w !== "string" || /^[A-Z]+$/.test(w) || STOP.has(w) || VERBS.has(w) || KEYWORDS.has(w) || QTY_UNITS[w] || MONEY_WORDS.has(w)) break;
+        words.push(w); j++;
+      }
+      if (!words.length) continue;
+      lines.push({ amount: toks[i].n, name: titleCase(words.join(" ")), at: i });
+      for (let k = i; k < j; k++) used.add(k);
+      i = j - 1;
+    }
+    return { lines, used };
+  }
+
+  function findItems(toks, items, reserved = new Set()) {
     const found = [];
-    const used = new Set();
+    const used = new Set(reserved);
     // multi-word aliases first
     const aliasList = [];
     items.forEach((it) => it.aliases.forEach((a) => aliasList.push({ it, words: a.replace(/-/g, " ").split(" ") })));
@@ -258,7 +287,8 @@
      ------------------------------------------------------------------------ */
   function parseSegment(text, state) {
     const toks = numberize(text.split(" ").filter(Boolean));
-    const { found, used } = findItems(toks, state.items);
+    const money = findAmountLines(toks);
+    const { found, used } = findItems(toks, state.items, money.used);
     const cust = findCustomers(toks, state.customers, used);
     const nums = toks.map((t, i) => (typeof t === "object" ? { n: t.n, i } : null)).filter(Boolean);
     const phoneTok = toks.find((t) => typeof t === "string" && /^\d{10}$/.test(t)) || (nums.find((x) => String(x.n).length === 10) || {}).n;
@@ -268,6 +298,7 @@
       return { id: h.id, qty: q.qty, unit: q.unit, explicit: q.explicit, numIdx: q.numIdx, score: h.score, heard: h.heard };
     });
     const qtyIdx = new Set(items.map((x) => x.numIdx).filter((i) => i >= 0));
+    money.lines.forEach((l) => qtyIdx.add(l.at));
     // pack size: "48 ka carton" / "carton mein 48"
     let packSize = null;
     for (let i = 0; i < toks.length; i++) {
@@ -277,6 +308,7 @@
     const loose = nums.filter((x) => !qtyIdx.has(x.i) && String(x.n).length !== 10).map((x) => x.n);
     return {
       toks, items, packSize,
+      extras: money.lines.map((l) => ({ name: l.name, amount: l.amount, replaced: false })),
       customerIds: cust.matches, custScore: cust.score || 0,
       unknown: cust.matches.length ? null : unknownName(toks, used),
       amount: loose.length ? loose[loose.length - 1] : null,
@@ -303,6 +335,9 @@
       });
       // "teen kilo atta ... nahi nahi do kilo" — a bare quantity fixes the last item
       if (!fix.items.length && fix.amount !== null && p.items.length) { p.items[p.items.length - 1].qty = fix.amount; p.items[p.items.length - 1].replaced = true; fix.amount = null; }
+      // "100 ka namak ... nahi nahi, 80 ka" — a bare amount fixes the last amount line
+      else if (!fix.items.length && !fix.extras.length && fix.amount !== null && p.extras.length) { const last = p.extras[p.extras.length - 1]; last.amount = fix.amount; last.replaced = true; fix.amount = null; }
+      fix.extras.forEach((fe) => { const ex = p.extras.find((x) => x.name === fe.name); if (ex) { ex.amount = fe.amount; ex.replaced = true; } else p.extras.push({ ...fe, replaced: true }); });
       if (fix.payType) p.payType = fix.payType;
       if (fix.amount !== null) p.amount = fix.amount;
       if (fix.customerIds.length) { p.customerIds = fix.customerIds; p.unknown = null; }
@@ -320,7 +355,7 @@
 
     let intent = "unknown";
     const say = (...w) => has(t, ...w);
-    if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && p.amount === null) intent = "cancel";
+    if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && !p.extras.length && p.amount === null) intent = "cancel";
     else if ((say("naya", "nayi", "new") && say("khata", "account", "customer", "grahak")) || (say("khata") && hasTok(t, "BANADO"))) intent = "new_customer";
     else if (say("call", "phone") && (say("karo", "lagao", "laga") || hasTok(t, "KARDO") || hasTok(t, "DEDO"))) intent = "call";
     else if (say("plan") || (say("aaj") && say("kya") && say("karna"))) intent = "plan";
@@ -329,8 +364,8 @@
     else if (say("kitna", "kitne") && say("bacha", "stock", "hai") && p.items.length) intent = "stock_query";
     else if (p.items.length === 1 && (p.amount !== null || p.items[0].explicit) && (hasTok(t, "KARDO") || say("rate", "daam", "price", "bhav", "keemat")) && !ids.length) { intent = "price"; if (p.amount === null) p.amount = p.items[0].qty; }
     else if (p.items.length && (say("aaya", "aaye", "aayi", "maal", "kharida", "kharide", "purchase", "mangaya", "stock") || (say("aa") && say("gaya", "gaye")))) intent = "stock_in";
-    else if ((ids.length || p.unknown) && !p.items.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
-    else if (p.items.length) intent = "sale";
+    else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
+    else if (p.items.length || p.extras.length) intent = "sale";
     else if ((ids.length || p.unknown) && p.amount !== null) intent = p.payType === "udhaar" ? "udhaar" : p.payType ? "payment" : "udhaar_or_payment";
     else if ((ids.length || p.unknown) && p.payType === "udhaar") intent = "udhaar";
 
@@ -354,6 +389,7 @@
       intent,
       customer: { ids, unknown: p.unknown, area: p.area },
       items: p.items.map((x) => ({ id: x.id, qty: x.qty, replaced: !!x.replaced, heard: x.heard })),
+      extras: p.extras.map((x) => ({ name: x.name, amount: x.amount, replaced: !!x.replaced })),
       amount: p.amount,
       payment_type: p.payType,
       phone: p.phone,

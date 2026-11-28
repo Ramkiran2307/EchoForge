@@ -18,7 +18,7 @@ beforeAll(async () => {
     "create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);" +
     "create table storage.objects (bucket_id text, name text); alter table storage.objects enable row level security;",
   );
-  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql"]) {
+  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql"]) {
     await db.exec(readFileSync(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [alice, bob]);
@@ -44,24 +44,15 @@ describe("KathAI migrations", () => {
     expect((await db.query("select public, file_size_limit from storage.buckets")).rows[0]).toMatchObject({ public: false, file_size_limit: 2097152 });
   });
 
-  it("fills a new tester's empty shop with sample data once, and only for the server", async () => {
+  it("starts a new shop empty and no longer has the sample-data seed", async () => {
     const carol = "00000000-0000-4000-8000-000000000003";
     await db.query("insert into auth.users values ($1)", [carol]);
-    await db.query("insert into public.shops (owner_user_id) values ($1)", [carol]);
-    const counts = async () => (await db.query<{ items: number; customers: number }>(
-      "select (select count(*) from items i join shops s on s.id=i.shop_id where s.owner_user_id=$1)::int as items, " +
-      "(select count(*) from customers c join shops s on s.id=c.shop_id where s.owner_user_id=$1)::int as customers", [carol])).rows[0];
-    expect(await counts()).toEqual({ items: 0, customers: 0 });
-    await db.query("select public.kathai_seed_sample($1)", [carol]);
-    expect(await counts()).toEqual({ items: 20, customers: 8 });
-    await db.query("select public.kathai_seed_sample($1)", [carol]);      // second call must not duplicate
-    expect(await counts()).toEqual({ items: 20, customers: 8 });
-    await db.exec("set role authenticated");
-    try {
-      await expect(db.query("select public.kathai_seed_sample($1)", [carol])).rejects.toThrow(/permission denied/);
-    } finally {
-      await db.exec("reset role");
-    }
+    const shopId = (await db.query<{ id: string }>("insert into public.shops (owner_user_id) values ($1) returning id", [carol])).rows[0].id;
+    const counts = (await db.query<{ items: number; customers: number; entries: number }>(
+      "select (select count(*) from items where shop_id=$1)::int as items, (select count(*) from customers where shop_id=$1)::int as customers, " +
+      "(select count(*) from ledger_entries where shop_id=$1)::int as entries", [shopId])).rows[0];
+    expect(counts).toEqual({ items: 0, customers: 0, entries: 0 });
+    expect((await db.query("select from pg_proc where proname = 'kathai_seed_sample'")).rows).toHaveLength(0);
   });
 
   it("isolates shop rows with RLS and denies direct ledger edits", async () => {

@@ -169,7 +169,7 @@
     };
     if (configured()) {
       const lang = clean.lang === "hi-IN" ? "hi-IN" : "en-IN";
-      await K.api.patchShop({ name: clean.name, owner: clean.owner, area: clean.area, settings: { lang, reply: clean.lang === "en-IN" ? "english" : "hinglish" }, sample: Boolean(shop.sample) });
+      await K.api.patchShop({ name: clean.name, owner: clean.owner, area: clean.area, settings: { lang, reply: clean.lang === "en-IN" ? "english" : "hinglish" } });
       s.shop = clean;
       return s;
     }

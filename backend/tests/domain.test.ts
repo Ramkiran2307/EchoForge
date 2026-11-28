@@ -59,3 +59,43 @@ describe("ledger math", () => {
     for (const customer of state.customers) expect(JSON.stringify(facts)).not.toContain(customer.phone);
   });
 });
+
+describe("amounts spoken with the item (₹100 ka namak)", () => {
+  const amounts = (text: string) => (understand(text, demo()).extras ?? []).map((x) => [x.name, x.amount]);
+
+  it("reads '100 ka namak' as ₹100 of namak, never 100 packets", () => {
+    const r = understand("Ramesh ne 100 ka namak udhaar liya", demo());
+    expect(r).toMatchObject({ intent: "sale", payment_type: "udhaar", items: [], customer: { ids: ["c1"] } });
+    expect(amounts("Ramesh ne 100 ka namak udhaar liya")).toEqual([["Namak", 100]]);
+  });
+
+  it("keeps every item as spoken, including ones the shop has never listed", () => {
+    expect(amounts("Ramesh ne 100 ka namak aur 100 ka Tata salt udhaar liya")).toEqual([["Namak", 100], ["Tata Salt", 100]]);
+    expect(amounts("Ramesh ko 50 ka Kurkure aur 30 ka Dairy Milk udhaar")).toEqual([["Kurkure", 50], ["Dairy Milk", 30]]);
+    expect(amounts("Sunita ji 20 rupaye ka dhaniya udhaar")).toEqual([["Dhaniya", 20]]);
+    expect(amounts("₹40 ki chai patti cash")).toEqual([["Chai Patti", 40]]);
+  });
+
+  it("mixes quantity lines and amount lines, and corrects the last amount", () => {
+    const mixed = understand("Ramesh ko do kilo atta aur 100 ka namak udhaar", demo());
+    expect(mixed.items).toMatchObject([{ id: "atta", qty: 2 }]);
+    expect(mixed.extras).toMatchObject([{ name: "Namak", amount: 100 }]);
+    expect(amounts("Ramesh ne 100 ka namak liya nahi nahi 80 ka")).toEqual([["Namak", 80]]);
+  });
+
+  it("leaves pack sizes, price changes and plain udhaar untouched", () => {
+    const state = demo();
+    expect(understand("Parle-G paanch carton aaya 48 ka carton", state)).toMatchObject({ intent: "stock_in", qty: 240, extras: [] });
+    expect(understand("Atta 45 ka kar do", state)).toMatchObject({ intent: "price", price: 45, extras: [] });
+    expect(understand("Ramesh ke 100 rupaye ka udhaar likh do", state)).toMatchObject({ intent: "udhaar", amount: 100, extras: [] });
+  });
+
+  it("adds amount lines in code, saves them by name, and never changes stock", () => {
+    const state = demo();
+    const plan = applyAction(state, { intent: "sale", items: [{ id: "atta", qty: 2 }], extras: [{ name: "Namak", amount: 100 }, { name: "Tata Salt", amount: 100 }], customerId: "c1", payType: "udhaar" });
+    expect(plan.entry.amount).toBe(290);                                   // 2 × ₹45 atta + ₹100 + ₹100
+    expect(plan.entry.items).toContainEqual({ name: "Tata Salt", qty: 1, price: 100 });
+    expect(plan.itemUpdates).toEqual([{ id: "atta", stock: state.items.find((i) => i.id === "atta")!.stock - 2 }]);
+    expect(() => applyAction(state, { intent: "sale", items: [], extras: [], customerId: "c1", payType: "udhaar" })).toThrow(/at least one/);
+  });
+});

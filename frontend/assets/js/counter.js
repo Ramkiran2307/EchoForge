@@ -82,6 +82,8 @@
   const item = (id) => S.items.find((x) => x.id === id);
   const cust = (id) => S.customers.find((x) => x.id === id);
   const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  /** Bill total in code: catalog lines (qty × shop price) + amount lines ("₹100 ka namak"). */
+  const saleTotal = (act) => D.round2(D.billTotal(act.items.map((l) => ({ qty: l.qty, price: item(l.id).sell }))) + (act.extras || []).reduce((s, x) => s + x.amount, 0));
   const shortItem = (it) => it.name.replace(/ \d+(\.\d+)?(kg|g|L|ml)$/i, "").replace(/ \d+(kg|g|ml|L)$/i, "");
   const fmtTime = (ts) => new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
   const fmtDay = (ts) => { const d = D.daysAgo(ts); return d === 0 ? "Aaj" : d === 1 ? "Kal" : new Date(ts).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }); };
@@ -108,7 +110,7 @@
      ======================================================================== */
   function describe(e) {
     const c = e.customerId ? cust(e.customerId) : null;
-    const lines = (e.items || []).map((l) => { const it = item(l.id); return it ? `${l.qty} ${shortItem(it)}` : ""; }).join(", ");
+    const lines = (e.items || []).map((l) => { const it = l.id && item(l.id); return it ? `${l.qty} ${shortItem(it)}` : l.name ? `${m(l.price)} ${l.name}` : ""; }).filter(Boolean).join(", ");
     switch (e.type) {
       case "sale": return { tag: e.payType === "udhaar" ? "Udhaar bill" : e.payType === "upi" ? "UPI bill" : "Cash bill", txt: `${c ? `<b>${esc(c.short)}</b> · ` : ""}${esc(lines)}`, amt: e.amount, sign: e.payType === "udhaar" ? "+" : "", say: e.text || `${c ? c.short + ", " : ""}${lines}, ${e.payType}` };
       case "udhaar": return { tag: "Udhaar", txt: `<b>${esc(c ? c.short : "?")}</b> · ${esc(e.text || "udhaar")}`, amt: e.amount, sign: "+", say: e.text || `${c && c.short} ko ${e.amount} udhaar` };
@@ -911,6 +913,7 @@
     if (r.intent === "price") { act.itemId = r.items[0].id; act.price = r.price; }
     if (r.intent === "sale") {
       act.items = r.items.filter((x) => x.qty > 0).map((x) => ({ id: x.id, qty: x.qty, replaced: x.replaced }));
+      act.extras = (r.extras || []).filter((x) => x.amount > 0).map((x) => ({ name: x.name, amount: x.amount, replaced: x.replaced }));
       act.payType = r.payment_type;
       if (r.customer.ids.length || r.customer.unknown) { c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai, cancel."); }
       else if (act.payType === "udhaar") { c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai, cancel."); }
@@ -938,7 +941,7 @@
     // ---------- safety checks ----------
     src.acknowledgements = {};
     const credit = act.intent === "udhaar" || (act.intent === "sale" && act.payType === "udhaar");
-    const amountNow = act.intent === "sale" ? D.billTotal(act.items.map((l) => ({ qty: l.qty, price: item(l.id).sell }))) : act.amount;
+    const amountNow = act.intent === "sale" ? saleTotal(act) : act.amount;
     if (c && credit) {
       const usual = D.usualUdhaar(S, c.id);
       if (amountNow > 10000 || (usual > 0 && amountNow > usual * 5)) {
@@ -1003,10 +1006,10 @@
 
   function cardFor(act, c) {
     if (act.intent === "sale") {
-      const rows = act.items.map((l) => { const it = item(l.id); return `<div class="${l.replaced ? "fix" : ""}"><span>${esc(it.name)} × ${l.qty}${l.replaced ? " (sudhara)" : ""}</span><span>${D.money2(l.qty * it.sell)}</span></div>`; }).join("");
-      const total = D.billTotal(act.items.map((l) => ({ qty: l.qty, price: item(l.id).sell })));
-      const spoken = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kilo ${it.aliases[0]}` : `${l.qty} ${shortItem(it)}`; }).join(", ");
-      const spokenEn = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kg ${shortItem(it)}` : `${l.qty} ${shortItem(it)}`; }).join(", ");
+      const rows = (act.extras || []).map((x) => `<div class="${x.replaced ? "fix" : ""}"><span>${esc(x.name)}${x.replaced ? T(" (sudhara)", " (fixed)") : ""}</span><span>${D.money2(x.amount)}</span></div>`).join("") + act.items.map((l) => { const it = item(l.id); return `<div class="${l.replaced ? "fix" : ""}"><span>${esc(it.name)} × ${l.qty}${l.replaced ? " (sudhara)" : ""}</span><span>${D.money2(l.qty * it.sell)}</span></div>`; }).join("");
+      const total = saleTotal(act);
+      const spoken = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kilo ${it.aliases[0]}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${m(x.amount)} ka ${x.name}`)).join(", ");
+      const spokenEn = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kg ${shortItem(it)}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${x.name} ${m(x.amount)}`)).join(", ");
       return { total, html: `<div class="vs-card"><div class="vs-card__h"><div><b>${c ? esc(c.name) : "Cash sale"}</b><small>${c ? esc(c.area) : "Bina naam ka bill"}</small></div><span class="tag ${act.payType === "udhaar" ? "" : "tag--fast"}">${act.payType}</span></div><div class="vs-card__rows">${rows}</div><div class="vs-card__t"><span>${T("Kul", "Total")}</span><b>${D.money2(total)}</b></div></div>`,
         q: T(`${act.corrected ? "Theek hai, " : ""}${c ? c.short + ", " : ""}${spoken}. Kul ${m(total)}, ${act.payType === "udhaar" ? "udhaar mein" : act.payType === "upi" ? "UPI se" : "cash"}. Sahi hai?`,
           `${act.corrected ? "Okay, " : ""}${c ? c.short + ", " : ""}${spokenEn}. Total ${m(total)}, ${act.payType === "udhaar" ? "on credit" : act.payType === "upi" ? "by UPI" : "in cash"}. Is that right?`) };

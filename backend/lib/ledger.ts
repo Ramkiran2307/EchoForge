@@ -135,7 +135,8 @@ export function passport(state: State, now = Date.now()) {
     if (entry.type !== "sale" || daysAgo(entry.ts, now) >= 40) continue;
     for (const line of entry.items) {
       revenue += linePaise(line);
-      cogs += linePaise({ ...line, price: items.get(line.id)?.buy ?? line.price });
+      // amount lines ("₹100 ka namak") have no item, so their cost is unknown: counted at the price, zero margin
+      cogs += linePaise({ ...line, price: (line.id ? items.get(line.id)?.buy : undefined) ?? line.price });
     }
   }
   const margin = revenue ? (revenue - cogs) / revenue : 0;
@@ -180,7 +181,7 @@ export function eveningSummary(state: State, now = Date.now()) {
 }
 
 export type Action =
-  | { intent: "sale"; items: { id: string; qty: number }[]; customerId?: string | null; payType: PaymentType }
+  | { intent: "sale"; items: { id: string; qty: number }[]; extras?: { name: string; amount: number }[]; customerId?: string | null; payType: PaymentType }
   | { intent: "udhaar" | "payment"; customerId: string; amount: number; payType?: "cash" | "upi" }
   | { intent: "stock_in"; itemId: string; qty: number }
   | { intent: "price"; itemId: string; price: number }
@@ -216,6 +217,9 @@ export function applyAction(state: State, action: Action): CommitPlan {
         entry.items.push({ id, qty, price: item.sell });
         itemUpdates.push({ id, stock: round2(item.stock - qty) });
       }
+      // "₹100 ka namak": written as spoken, priced at the amount said, never touches stock
+      for (const extra of action.extras ?? []) entry.items.push({ name: extra.name, qty: 1, price: rupees(paise(extra.amount)) });
+      if (!entry.items.length) throw new ApiError(400, "empty_bill", "Add at least one item or amount.");
       entry.payType = action.payType;
       entry.amount = billTotal(entry.items);
       break;

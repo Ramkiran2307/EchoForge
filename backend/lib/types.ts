@@ -30,7 +30,8 @@ export interface Customer {
   late?: boolean;
 }
 
-export interface EntryLine { id: string; qty: number; price: number }
+/** A bill line. Catalog lines have an item id. Amount lines ("₹100 ka namak") have a name, qty 1, price = amount, and no id. */
+export interface EntryLine { id?: string; qty: number; price: number; name?: string }
 export interface Entry {
   id: string;
   ts: number;
@@ -81,6 +82,7 @@ export interface ParsedAction {
   intent: Intent;
   customer: { ids: string[]; unknown: string | null; area: string | null };
   items: { id: string; qty: number; replaced: boolean; heard: string }[];
+  extras?: { name: string; amount: number; replaced: boolean }[];
   amount: number | null;
   payment_type: PaymentType | null;
   phone: string | null;

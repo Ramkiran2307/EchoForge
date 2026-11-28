@@ -319,7 +319,7 @@
     const btn = f.querySelector("button[type=submit]");
     busy(btn, true);
     try {
-      const s = await A.saveShop({ name, owner, area: f.area.value, lang: f.lang.value, sample: A.mode !== "demo" && f.sample.checked });
+      const s = await A.saveShop({ name, owner, area: f.area.value, lang: f.lang.value });
       if (s) await finish(s, true);
     } catch (error) { fieldError("#shopErr", error.message); }
     finally { busy(btn, false); }
@@ -366,7 +366,6 @@
   (async () => {
     const back = await A.finishRedirect().catch((error) => { alertBox(error.message); return null; });
     $("#demoNote").hidden = A.mode !== "demo";
-    $("#sampleRow").hidden = A.mode === "demo";   // demo mode already shows sample data
     const s = back || A.session();
     if (s?.shop && !back && !params.has("account")) { location.replace(nextHref); return; }
     if (s?.shop && back && !params.has("account")) { user = s.user; shop = s.shop; method = s.user.method; swap("start"); await openBook(); return finish(s, false); }

@@ -358,6 +358,8 @@
       case "sale": {
         const lines = action.items.map((l) => ({ id: l.id, qty: l.qty, price: item(l.id).sell }));
         lines.forEach((l) => { item(l.id).stock = round2(item(l.id).stock - l.qty); });
+        // "₹100 ka namak": written as spoken, priced at the amount said, never touches stock
+        (action.extras || []).forEach((x) => lines.push({ name: x.name, qty: 1, price: x.amount }));
         const e = { ...base, type: "sale", customerId: action.customerId || null, items: lines, amount: billTotal(lines), payType: action.payType || "cash" };
         state.ledger.push(e); return e;
       }

@@ -10,7 +10,8 @@ const id = z.uuid();
 const money = z.number().positive().max(99999999).refine((amount) => Math.abs(amount * 100 - paise(amount)) < 0.001, "Use paise precision.");
 const quantity = z.number().positive().max(1000000).refine((qty) => Math.abs(qty * 100 - Math.round(qty * 100)) < 0.0001, "Use at most two decimal places.");
 const actionSchema = z.discriminatedUnion("intent", [
-  z.object({ intent: z.literal("sale"), customerId: id.nullish(), items: z.array(z.object({ id, qty: quantity })).min(1).max(20),
+  z.object({ intent: z.literal("sale"), customerId: id.nullish(), items: z.array(z.object({ id, qty: quantity })).max(20).default([]),
+    extras: z.array(z.object({ name: z.string().trim().min(1).max(60), amount: money })).max(20).default([]),
     payType: z.enum(["cash", "upi", "udhaar"]).default("cash") }),
   z.object({ intent: z.literal("udhaar"), customerId: id, amount: money }),
   z.object({ intent: z.literal("payment"), customerId: id, amount: money, payType: z.enum(["cash", "upi"]).optional() }),

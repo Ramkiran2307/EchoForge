@@ -203,6 +203,16 @@ describe("authenticated API contracts", () => {
       .toMatchObject({ p_shop: shop, p_plan: { itemUpdates: [{ id: atta, stock: 48 }] } });
   });
 
+  it("saves amount lines ('100 ka namak') by name, totals them in code, and leaves stock alone", async () => {
+    const action = { intent: "sale", items: [], extras: [{ name: "Namak", amount: 100 }, { name: "Tata Salt", amount: 100 }], payType: "cash" };
+    const saved = await request("entries", { body: { action, spoken_text: "100 ka namak aur 100 ka Tata salt", confirmed: true } });
+    expect(saved.status).toBe(201);
+    expect(await saved.json()).toMatchObject({ entry: { amount: 200, items: [{ name: "Namak", qty: 1, price: 100 }, { name: "Tata Salt", qty: 1, price: 100 }] } });
+    expect([...seen].reverse().find(({ path }) => path.endsWith("kathai_commit_entry"))?.body).toMatchObject({ p_plan: { itemUpdates: [] } });
+    const empty = await request("entries", { body: { action: { ...action, extras: [] }, spoken_text: "kuch nahi", confirmed: true } });
+    expect(empty.status).toBe(400);
+  });
+
   it("serves state, summary, passport, and simulated outreach", async () => {
     expect(await (await request("state")).json()).toMatchObject({ shopId: shop, ledger: [{ amount: 1200 }] });
     expect(await (await request("summary?kind=plan")).json()).toMatchObject({ text: expect.stringContaining("Aaj") });

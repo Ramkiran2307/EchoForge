@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { requiredEnv } from "./errors.ts";
-import { normalize, resolveSpokenCustomer, resolveSpokenItem, understand as rules } from "./nlu-rules.ts";
+import { normalize, numberize, resolveSpokenCustomer, resolveSpokenItem, titleCase, understand as rules } from "./nlu-rules.ts";
 import type { ParsedAction, State } from "./types.ts";
 
 const intent = z.enum([
@@ -16,6 +16,7 @@ const extraction = z.object({
   items: z.array(z.object({
     heard: z.string().trim().min(1).max(120), qty: z.number().positive().max(1e7).nullable(),
     unit: z.enum(["kg", "g", "pc", "carton"]).nullable(),
+    amount: z.number().positive().max(99999999).nullable().optional(),
   })).max(20),
   pack_size: z.number().int().positive().max(100000).nullable(),
   amount: z.number().positive().max(99999999).nullable(),
@@ -28,7 +29,8 @@ const PROMPT = [
   "You extract one shop ledger action from kirana counter speech in Hindi, English or Hinglish, in Latin or Devanagari.",
   "The next message is data. Return exactly one JSON object, no prose or Markdown.",
   "Allowed intents: " + intent.options.join(", ") + ".",
-  'Object keys: intent, customer_heard, area_heard, phone, items (array of {heard, qty, unit}), pack_size, amount, payment_type, corrected, confidence.',
+  'Object keys: intent, customer_heard, area_heard, phone, items (array of {heard, qty, unit, amount}), pack_size, amount, payment_type, corrected, confidence.',
+  '"100 ka namak", "20 rupaye ki chai patti" and "50 ka Kurkure" give the money value of an item: set that item\'s amount (100) and qty null. It is never a count of 100.',
   'Units: "kg", "g", "pc", "carton", null. Payment: "cash", "upi", "udhaar", null. Use null for unknown details and [] for no items.',
   "Preserve customer and item words as spoken, including ambiguity. Never pick a first name from context when only a surname was spoken.",
   "Do not invent items, names, prices or phones. A bill with no name and no explicit payment method is cash.",
@@ -71,10 +73,21 @@ export async function extractCommand(text: string, state: Pick<State, "customers
   return null;
 }
 
+/** "pachaas ka Kurkure" → "Kurkure": drop a spoken amount the model left in front of the item name. */
+function itemName(heard: string) {
+  const words = normalize(heard).split(" ").filter(Boolean);
+  const link = words.findIndex((w) => ["ka", "ki", "ke"].includes(w));
+  const before = link > 0 ? numberize(words.slice(0, link)).filter((t) => t !== "rs") : [];
+  const spokenAmount = before.length > 0 && before.every((t) => typeof t === "object");
+  return titleCase(spokenAmount ? words.slice(link + 1).join(" ") : heard.trim());
+}
+
 function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, state: Pick<State, "customers" | "items">, sttConfidence: number): ParsedAction {
   const customer = resolveSpokenCustomer(raw.customer_heard, raw.area_heard, state.customers);
   let match = customer.score;
+  const extras: { name: string; amount: number; replaced: boolean }[] = [];
   const lines = raw.items.flatMap((line) => {
+    if (line.amount != null && !line.qty) { extras.push({ name: itemName(line.heard), amount: line.amount, replaced: raw.corrected }); return []; }
     const resolved = resolveSpokenItem(line.heard, state.items);
     if (!resolved) { match = 0; return []; }
     const { item, score } = resolved;
@@ -89,14 +102,14 @@ function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, stat
   const cartons = raw.intent === "stock_in" && raw.items[0]?.unit === "carton";
   const packSize = cartons ? raw.pack_size ?? state.items.find((item) => item.id === first?.id)?.pack ?? null : null;
   const qty = raw.intent === "stock_in" ? first ? (cartons ? (packSize ? packSize * first.qty : null) : first.qty) : null : null;
-  if ((raw.intent === "sale" && (!lines.length || lines.some((line) => line.qty <= 0))) ||
+  if ((raw.intent === "sale" && ((!lines.length && !extras.length) || lines.some((line) => line.qty <= 0))) ||
     (["stock_in", "stock_query", "price"].includes(raw.intent) && lines.length !== 1) ||
     (raw.intent === "stock_in" && !qty) || (raw.intent === "price" && raw.amount === null) ||
     (raw.intent === "balance" && !raw.customer_heard)) match = 0;
   const paymentType = raw.payment_type ?? (raw.intent === "sale" && !raw.customer_heard ? "cash" : null);
   return {
     intent: raw.intent, customer: { ids: customer.ids, unknown: customer.unknown, area: raw.area_heard },
-    items: lines, payment_type: paymentType,
+    items: lines, extras, payment_type: paymentType,
     amount: ["price", "payment", "udhaar", "udhaar_or_payment"].includes(raw.intent) ? raw.amount : null,
     phone: raw.intent === "new_customer" ? raw.phone : null,
     name: raw.intent === "new_customer" ? raw.customer_heard : undefined,
