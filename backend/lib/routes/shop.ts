@@ -71,9 +71,11 @@ const consentInput = z.object({ customer_id: z.uuid(), channel: z.enum(["call", 
 export const sessionConfig = endpoint("GET", () => {
   const url = process.env.SUPABASE_URL?.trim();
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
-  let publicKey = anonKey?.startsWith("sb_publishable_") ?? false;
-  if (anonKey && !publicKey) {
+  if (!url || !anonKey || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return { data: { disabled: true } };
+
+  let publicKey = anonKey.startsWith("sb_publishable_");
+  if (!publicKey) {
     try { publicKey = JSON.parse(Buffer.from(anonKey.split(".")[1], "base64url").toString("utf8")).role === "anon"; } catch {}
   }
-  return { data: url && anonKey && publicKey ? { url, anonKey } : { disabled: true } };
+  return { data: publicKey ? { url, anonKey } : { disabled: true } };
 });

@@ -133,6 +133,21 @@ describe("authenticated API contracts", () => {
     expect(await (await request("session-config", { auth: "" })).json()).toEqual({ url: Supabase, anonKey: "sb_publishable_mock" });
   });
 
+  it.each(["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"])(
+    "disables session bootstrap when %s is missing",
+    async (name) => {
+      const previous = process.env[name];
+      vi.stubEnv(name, undefined);
+      try {
+        const response = await request("session-config", { auth: "" });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ disabled: true });
+      } finally {
+        vi.stubEnv(name, previous);
+      }
+    },
+  );
+
   it("checks multipart audio, sends shop keyterms, and saves a private recording", async () => {
     const audio = new FormData();
     audio.set("audio", new Blob([new Uint8Array(wav(1))], { type: "audio/wav" }), "test.wav");
