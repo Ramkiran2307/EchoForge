@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { applyAction, balance, entryWarnings, overdueDays, passport } from "../lib/ledger.ts";
+import { understand } from "../lib/nlu-rules.ts";
+import type { Entry } from "../lib/types.ts";
+import { demo, now } from "./fixtures.ts";
+
+describe("Kirana rule parser", () => {
+  it("keeps both Sharmas and disambiguates by area", () => {
+    const state = demo();
+    expect(understand("Sharma ji, do kilo atta, ek Fortune, udhaar", state).customer.ids.sort()).toEqual(["c2", "c3"]);
+    const area = understand("Sharma ji Gali 4, do kilo atta, ek Fortune, udhaar", state);
+    expect(area.customer.ids).toEqual(["c2"]);
+    expect(applyAction(state, { intent: "sale", items: area.items, customerId: area.customer.ids[0], payType: "udhaar" }).entry.amount).toBe(255);
+  });
+
+  it("recognizes new names, number words, Indian scripts, corrections, and missing payment", () => {
+    const state = demo();
+    expect(understand("Pappu ko dedh sau udhaar", state)).toMatchObject({ amount: 150, customer: { ids: [], unknown: "Pappu" } });
+    expect(understand("साढ़े तीन किलो चीनी cash", state).items[0]).toMatchObject({ id: "sugar", qty: 3.5 });
+    expect(understand("teen kilo atta… nahi nahi, do kilo", state)).toMatchObject({ corrected: true, items: [{ id: "atta", qty: 2 }] });
+    expect(understand("Ramesh ji, do kilo atta", state)).toMatchObject({ intent: "sale", payment_type: null });
+    expect(understand("Atta 45 ka kar do", state)).toMatchObject({ intent: "price", price: 45 });
+  });
+
+  it("converts 5 cartons of 48 into 240 pieces", () => {
+    const state = demo();
+    const parsed = understand("Parle-G paanch carton aaya, 48 ka carton", state);
+    expect(parsed).toMatchObject({ intent: "stock_in", qty: 240, packSize: 48 });
+    expect(applyAction(state, { intent: "stock_in", itemId: "parleg", qty: parsed.qty! }).itemUpdates)
+      .toEqual([{ id: "parleg", stock: 480 }]);
+  });
+});
+
+describe("ledger math", () => {
+  it("adds udhaar and settles payments using integer paise", () => {
+    const state = demo();
+    const append = (plan: ReturnType<typeof applyAction>) => state.ledger.push({
+      ...plan.entry, id: "test" + state.ledger.length, ts: now, text: "", clipId: null, source: "typed",
+    } satisfies Entry);
+    expect(balance(state, "c1")).toBe(1200);
+    append(applyAction(state, { intent: "udhaar", customerId: "c1", amount: 450 }));
+    expect(balance(state, "c1")).toBe(1650);
+    append(applyAction(state, { intent: "payment", customerId: "c1", amount: 300 }));
+    expect(balance(state, "c1")).toBe(1350);
+    append(applyAction(state, { intent: "udhaar", customerId: "c1", amount: 0.1 }));
+    append(applyAction(state, { intent: "payment", customerId: "c1", amount: 0.2 }));
+    expect(balance(state, "c1")).toBe(1349.9);
+  });
+
+  it("uses FIFO overdue age, flags late payers and unusual amounts, and excludes phone data from the score", () => {
+    const state = demo();
+    expect(balance(state, "c4")).toBe(2300);
+    expect(overdueDays(state, "c4", now)).toBe(45);
+    const entry = applyAction(state, { intent: "udhaar", customerId: "c4", amount: 10001 }).entry;
+    expect(entryWarnings(state, entry, now)).toEqual({ unusual: true, late: true });
+    expect(entryWarnings(state, { ...entry, amount: 751 }, now)).toEqual({ unusual: true, late: true });
+    const facts = passport(state, now);
+    expect(facts.score).toBeTypeOf("number");
+    for (const customer of state.customers) expect(JSON.stringify(facts)).not.toContain(customer.phone);
+  });
+});
