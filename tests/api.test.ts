@@ -1,0 +1,202 @@
+import http from "node:http";
+import { once } from "node:events";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import stt from "../api/stt.ts";
+import understand from "../api/understand.ts";
+import tts from "../api/tts.ts";
+import entries from "../api/entries.ts";
+import clip from "../api/clips/[id].ts";
+import calls from "../api/calls/run.ts";
+import outbox from "../api/outbox.ts";
+import state from "../api/state.ts";
+import summary from "../api/summary.ts";
+import passport from "../api/passport.ts";
+import shopRoute from "../api/shop.ts";
+import session from "../api/session-config.ts";
+import { wav } from "./fixtures.ts";
+
+const clientFetch = fetch;
+const shop = "11111111-1111-4111-8111-111111111111";
+const owner = "22222222-2222-4222-8222-222222222222";
+const customer = "33333333-3333-4333-8333-333333333333";
+const atta = "44444444-4444-4444-8444-444444444444";
+const clipId = "55555555-5555-4555-8555-555555555555";
+const entryId = "66666666-6666-4666-8666-666666666666";
+const Supabase = "https://kathai.example.test";
+const stamp = new Date(Date.now() - 45 * 86400000).toISOString();
+const receipt = {
+  type: "udhaar", amount: 1200, pay_type: null, id: entryId, customer_id: customer,
+  lines: [], spoken_text: "", clip_id: null, source: "seed", created_at: stamp, confidence: null, old_price: null,
+};
+const mockState = {
+  shop: { id: shop, revision: 0, name: "Gupta Store", upi_id: "guptastore@upi", settings: {} },
+  items: [{ id: atta, slug: "atta", name: "Atta 1kg", unit: "kg", sell_price: 45, buy_price: 40, stock: 50, aliases: ["atta", "aata"] }],
+  customers: [{ id: customer, name: "Ramesh Verma", short_name: "Ramesh ji", area: "Gali 4", phone: "9876543210",
+    consent_call: true, consent_whatsapp: true, flags: [], aliases: ["ramesh", "ramesh verma"] }],
+  ledger: [receipt], calls: [], outbox: [],
+};
+const mp3 = Buffer.from("ID3abc");
+let base: string;
+let modelReplies: string[];
+let seen: { path: string; body: unknown }[];
+let cap = false;
+
+async function fetchUpstream(input: string | URL | Request, init?: RequestInit) {
+  const url = new URL(input instanceof Request ? input.url : input);
+  const json = (value: unknown, status = 200) => Response.json(value, { status });
+  const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
+  seen.push({ path: url.pathname, body });
+  if (url.origin === Supabase) {
+    const headers = new Headers(init?.headers);
+    if (url.pathname.endsWith("/auth/v1/user")) {
+      return headers.get("Authorization") === "Bearer test-user-token"
+        ? json({ id: owner, aud: "authenticated", role: "authenticated", email: "owner@example.test" })
+        : json({ message: "bad session" }, 401);
+    }
+    const route = url.pathname.replace("/rest/v1/", "");
+    if (route === "shops" && init?.method !== "DELETE") return json([{ id: shop, deleting: false }]);
+    if (route === "rpc/kathai_rate_limit") return json(!cap);
+    if (route === "rpc/kathai_state") return json(mockState);
+    if (route === "ledger_entries") return json([]);
+    if (route === "rpc/kathai_commit_entry") {
+      const args = body as { p_plan: { entry: { amount: number; items: object[] } } };
+      return json({ ...receipt, id: crypto.randomUUID(), type: "sale", pay_type: "cash", customer_id: null,
+        amount: args.p_plan.entry.amount, lines: args.p_plan.entry.items, source: "typed" });
+    }
+    if (route === "voice_clips") return json([{ id: clipId, storage_path: shop + "/voice.wav" }]);
+    if (route === "rpc/kathai_record_clip") return json(null);
+    if (route === "rpc/kathai_record_call") return json({ id: clipId, customer_id: customer, created_at: stamp, outcome: "date",
+      summary: "Vaada", promise_date: "2026-12-05", transcript: ["AI sahayak. Call record ho rahi hai."] });
+    if (route === "rpc/kathai_record_outbox") return json({ customer_id: customer, created_at: stamp, kind: "reminder", body: "Namaste" });
+    if (route === "rpc/kathai_patch_shop") return json(null);
+    if (route === "rpc/kathai_set_consent") return json(true);
+    if (url.pathname.startsWith("/storage/v1/object/sign/")) return json({ signedURL: "/object/sign/voice-clips/test?token=test" });
+    if (url.pathname.startsWith("/storage/v1/object/voice-clips/")) return json({ Key: "voice-clips/test" });
+  }
+  if (url.origin === "https://api.sarvam.ai") {
+    if (url.pathname === "/speech-to-text") return json({ transcript: "Do kilo atta", language_code: "hi-IN", language_probability: 0.92, request_id: "sarvam" });
+    if (url.pathname === "/text-to-speech") return json({ audios: [mp3.toString("base64")] });
+  }
+  if (url.origin === "https://integrate.api.nvidia.com" && url.pathname === "/v1/chat/completions") {
+    return json({ choices: [{ finish_reason: "stop", message: { content: modelReplies.shift() ?? "bad JSON" } }] });
+  }
+  throw new Error("Unexpected upstream " + url.pathname);
+}
+
+const routes = new Map(Object.entries({
+  stt, understand, tts, entries, "calls/run": calls, outbox, state, summary, passport, shop: shopRoute, "session-config": session,
+}));
+const server = http.createServer((req, res) => {
+  const path = new URL(req.url ?? "/", "http://localhost").pathname.slice(5);
+  const match = path.startsWith("clips/") ? clip : routes.get(path);
+  if (!match) return res.writeHead(404).end();
+  void match(req, res);
+});
+
+beforeAll(async () => {
+  vi.stubEnv("SUPABASE_URL", Supabase);
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "mock-service-key");
+  vi.stubEnv("SUPABASE_ANON_KEY", "sb_publishable_mock");
+  vi.stubEnv("SARVAM_API_KEY", "mock-sarvam-key");
+  vi.stubEnv("NVIDIA_API_KEY", "mock-nvidia-key");
+  vi.stubEnv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1");
+  vi.stubGlobal("fetch", fetchUpstream);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Server did not start");
+  base = "http://127.0.0.1:" + address.port + "/api/";
+});
+beforeEach(() => { cap = false; seen = []; modelReplies = []; });
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+function request(path: string, options: { method?: string; body?: object; auth?: string } = {}) {
+  const headers = { Authorization: options.auth ?? "Bearer test-user-token" } as Record<string, string>;
+  const form = options.body instanceof FormData;
+  if (options.body && !form) headers["Content-Type"] = "application/json";
+  return clientFetch(base + path, {
+    method: options.method ?? (options.body ? "POST" : "GET"), headers,
+    body: options.body ? form ? options.body as FormData : JSON.stringify(options.body) : undefined,
+  });
+}
+
+describe("authenticated API contracts", () => {
+  it("requires a valid JWT and limits requests per shop; bootstrap exposes only the anon key", async () => {
+    expect((await request("state", { auth: "" })).status).toBe(401);
+    expect((await request("state", { auth: "Bearer wrong" })).status).toBe(401);
+    cap = true;
+    expect((await request("state")).status).toBe(429);
+    expect(await (await request("session-config", { auth: "" })).json()).toEqual({ url: Supabase, anonKey: "sb_publishable_mock" });
+  });
+
+  it("checks multipart audio, sends shop keyterms, and saves a private recording", async () => {
+    const audio = new FormData();
+    audio.set("audio", new Blob([new Uint8Array(wav(1))], { type: "audio/wav" }), "test.wav");
+    audio.set("language", "unknown");
+    const response = await request("stt", { body: audio });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ transcript: "Do kilo atta", confidence: 0.92, clip_id: expect.any(String) });
+    const form = seen.find(({ path }) => path === "/speech-to-text")?.body as FormData;
+    expect(form.get("mode")).toBe("codemix");
+    expect(form.get("model")).toBe("saaras:v4");
+    expect(JSON.parse(String(form.get("keyterms")))).toContain("Ramesh Verma");
+    expect(seen.some(({ path }) => path === "/rest/v1/rpc/kathai_record_clip")).toBe(true);
+    const tooLong = new FormData();
+    tooLong.set("audio", new Blob([new Uint8Array(wav(31))], { type: "audio/wav" }), "long.wav");
+    expect((await request("stt", { body: tooLong })).status).toBe(413);
+  });
+
+  it("uses rules first and retries malformed Nemotron JSON once", async () => {
+    const quick = await request("understand", { body: { text: "Do kilo atta cash" } });
+    expect(await quick.json()).toMatchObject({ intent: "sale", items: [{ id: atta, qty: 2 }] });
+    expect(seen.filter(({ path }) => path === "/v1/chat/completions")).toHaveLength(0);
+    modelReplies = ["not-json", JSON.stringify({
+      intent: "sale", customer_heard: null, area_heard: null, phone: null,
+      items: [{ heard: "aata", qty: 500, unit: "g" }], amount: null, pack_size: null,
+      payment_type: "cash", corrected: false, confidence: 0.99,
+    })];
+    const answer = await request("understand", { body: { text: "weigh a small order", sttConfidence: 0.75 } });
+    expect(await answer.json()).toMatchObject({ intent: "sale", confidence: 0.75, items: [{ id: atta, qty: 0.5 }] });
+    const attempts = seen.filter(({ path }) => path === "/v1/chat/completions");
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0].body).toMatchObject({ chat_template_kwargs: { enable_thinking: false }, max_tokens: 400 });
+    expect((await (await request("understand", { body: { text: "whatsoever" } })).json()).intent).toBe("unknown");
+  });
+
+  it("returns MP3 and signed recording URLs", async () => {
+    const voice = await request("tts", { body: { text: "Sahi hai?" } });
+    expect(voice.headers.get("Content-Type")).toBe("audio/mpeg");
+    expect(Buffer.from(await voice.arrayBuffer())).toEqual(mp3);
+    expect(seen.find(({ path }) => path === "/text-to-speech")?.body).toMatchObject({
+      speaker: "priya", model: "bulbul:v3", output_audio_codec: "mp3", pace: 1,
+    });
+    expect(await (await request("clips/" + clipId)).json()).toMatchObject({ url: expect.stringContaining("token=test"), expires_in: 60 });
+  });
+
+  it("rejects unconfirmed writes and sends server-calculated entries to the commit RPC", async () => {
+    const action = { intent: "sale", items: [{ id: atta, qty: 2 }], payType: "cash" };
+    expect((await request("entries", { body: { action, spoken_text: "2 atta", confirmed: false } })).status).toBe(400);
+    expect(seen.some(({ path }) => path.endsWith("kathai_commit_entry"))).toBe(false);
+    const saved = await request("entries", { body: { action, spoken_text: "2 atta", confirmed: true } });
+    expect(saved.status).toBe(201);
+    expect(await saved.json()).toMatchObject({ entry: { amount: 90 }, replyText: expect.any(String) });
+    expect(seen.find(({ path }) => path.endsWith("kathai_commit_entry"))?.body)
+      .toMatchObject({ p_shop: shop, p_plan: { itemUpdates: [{ id: atta, stock: 48 }] } });
+  });
+
+  it("serves state, summary, passport, and simulated outreach", async () => {
+    expect(await (await request("state")).json()).toMatchObject({ shopId: shop, ledger: [{ amount: 1200 }] });
+    expect(await (await request("summary?kind=plan")).json()).toMatchObject({ text: expect.stringContaining("Aaj") });
+    const result = await (await request("passport")).text();
+    expect(JSON.parse(result)).toMatchObject({ score: expect.any(Number) });
+    expect(result).not.toContain("9876543210");
+    expect((await request("calls/run", { body: { customer_id: customer, simulate_outcome: "date" } })).status).toBe(201);
+    expect((await request("outbox", { body: { customer_id: customer, kind: "reminder" } })).status).toBe(201);
+    expect((await request("shop", { method: "PATCH", body: { settings: { tts: false } } })).status).toBe(200);
+    expect((await request("shop", { body: { customer_id: customer, channel: "call", allowed: false } })).status).toBe(200);
+  });
+});
