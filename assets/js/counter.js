@@ -6,26 +6,48 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const K = window.KathAI, D = K.data, N = K.nlu, VO = K.voice;
+  const K = window.KathAI, D = K.data, N = K.nlu, VO = K.voice, API = K.api;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const m = D.money;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const store = D.store;
   let S = store.load();
-  // Signed in: the Counter belongs to that shop (ledger is still demo data until Supabase).
   const AU = K.auth;
-  const acct = AU && AU.session();
-  if (acct && acct.shop && S.store.account !== acct.user.id) {
-    Object.assign(S.store, { name: acct.shop.name, owner: acct.shop.owner, area: acct.shop.area || S.store.area, account: acct.user.id });
-    S.settings.lang = acct.shop.lang === "hi-IN" ? "hi-IN" : "en-IN";
+  const demoProfile = !AU.isDemo() && AU.session();
+  if (demoProfile?.shop && S.store.account !== demoProfile.user.id) {
+    const { name, owner, area, lang } = demoProfile.shop;
+    Object.assign(S.store, { name, owner, area: area || S.store.area, account: demoProfile.user.id });
+    S.settings.lang = lang === "hi-IN" ? "hi-IN" : "en-IN";
     store.save();
-  } else if (!acct && S.store.account) {
-    // logged out: back to the demo shop
-    const demoShop = D.seed().store;
-    Object.assign(S.store, { name: demoShop.name, owner: demoShop.owner, area: demoShop.area });
-    delete S.store.account;
-    store.save();
+  } else if (!demoProfile && S.store.account) {
+    const { name, owner, area } = D.seed().store;
+    Object.assign(S.store, { name, owner, area });
+    delete S.store.account; store.save();
+  }
+  const queueKey = (id = S.shopId) => "kathai-offline-" + id;
+  function getQueue(id) {
+    try { return JSON.parse(localStorage.getItem(queueKey(id)) || "[]"); } catch { return []; }
+  }
+  function saveQueue() {
+    if (S.shopId) localStorage.setItem(queueKey(), JSON.stringify(S.queue));
+    else store.save();
+  }
+  async function refreshRemote() {
+    const user = API.user;
+    if (!user) return;
+    const next = await API.state();
+    if (user !== API.user) return;
+    if (S.shopId === next.shopId && S.revision > next.revision) return;
+    S = { ...next, queue: getQueue(next.shopId) };
+    sideInfo(); soundIcon(); render();
+  }
+  function apiError(error) { toast("Shop server", error.message || "Try again.", "warn"); }
+  async function syncAfterSave() { try { await refreshRemote(); } catch (error) { apiError(error); } }
+  function callingNow() {
+    if (API.DEMO_MODE) return D.inCallWindow(S);
+    const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format());
+    return hour >= S.settings.callStart && hour < S.settings.callEnd;
   }
   const item = (id) => S.items.find((x) => x.id === id);
   const cust = (id) => S.customers.find((x) => x.id === id);
@@ -70,8 +92,15 @@
   async function playEntry(btn, e) {
     $$(".play.is-on").forEach((b) => b.classList.remove("is-on"));
     btn.classList.add("is-on");
-    await VO.replay(e.clipId, describe(e).say);
-    btn.classList.remove("is-on");
+    try {
+      if (!API.DEMO_MODE && e.clipId) {
+        const { url } = await API.clip(e.clipId);
+        if (await VO.play(url)) return;
+      }
+      if (API.DEMO_MODE) await VO.replay(e.clipId, describe(e).say);
+      else await say(describe(e).say, true);
+    } catch (error) { apiError(error); }
+    finally { btn.classList.remove("is-on"); }
   }
   function bindPlays(root) {
     $$("[data-play]", root).forEach((b) => b.addEventListener("click", () => { const e = S.ledger.find((x) => x.id === b.dataset.play); if (e) playEntry(b, e); }));
@@ -199,7 +228,7 @@
               ${plan.low.map((x) => `<div><span>Reorder ${esc(x.it.name)}</span><span>${Math.max(0, Math.floor(x.s.daysLeft))} days left</span></div>`).join("")}
               ${!plan.calls.length && !plan.low.length ? `<div><span>Nothing urgent</span><span></span></div>` : ""}
             </div></div>
-            ${S.queue.length ? `<div class="blk__k" style="margin-top:6px"><span class="label">Waiting to process</span><span class="label">${S.queue.length}</span></div><div class="queue">${S.queue.map((q) => `<div class="qitem"><span class="spin"></span>Voice entry · ${fmtTime(q.ts)}<button class="play" data-qplay="${q.id}" style="margin-left:auto"><svg width="10" height="10"><use href="#i-play"/></svg></button><button class="label label--red" data-qdo="${q.id}">Type it</button></div>`).join("")}</div>` : ""}
+            ${S.queue.length ? `<div class="blk__k" style="margin-top:6px"><span class="label">Waiting to process</span><span class="label">${S.queue.length}</span></div><div class="queue">${S.queue.map((q) => `<div class="qitem"><span class="spin"></span>Voice entry · ${fmtTime(q.ts)}<button class="play" data-qplay="${q.id}" style="margin-left:auto"><svg width="10" height="10"><use href="#i-play"/></svg></button><button class="label label--red" data-qdo="${q.id}">${API.DEMO_MODE ? "Type it" : "Process"}</button></div>`).join("")}</div>` : ""}
           </div>
         </div>
         <div class="g g-11">
@@ -216,7 +245,7 @@
         bindPlays(root);
         $$("[data-speak]", root).forEach((b) => b.addEventListener("click", () => spoken(b.dataset.speak)));
         $$("[data-qplay]", root).forEach((b) => b.addEventListener("click", async () => { const q = S.queue.find((x) => x.id === b.dataset.qplay); b.classList.add("is-on"); await VO.replay(q && q.clipId); b.classList.remove("is-on"); }));
-        $$("[data-qdo]", root).forEach((b) => b.addEventListener("click", () => { ui.pendingQueue = b.dataset.qdo; const f = $("#typeForm"); f.classList.add("flash"); $("#typeInput").focus(); $("#typeInput").placeholder = "What was said in the clip?"; }));
+        $$("[data-qdo]", root).forEach((b) => b.addEventListener("click", () => { if (!API.DEMO_MODE) return processQueued(b.dataset.qdo); ui.pendingQueue = b.dataset.qdo; const f = $("#typeForm"); f.classList.add("flash"); $("#typeInput").focus(); $("#typeInput").placeholder = "What was said in the clip?"; }));
       },
     },
 
@@ -225,23 +254,34 @@
       title: () => ["[02] Khata", "Har rupaye ka hisaab"],
       html(arg) {
         const sel = cust(arg) || [...S.customers].sort((a, b) => D.balance(S, b.id) - D.balance(S, a.id))[0];
-        ui.khataSel = sel.id;
+        ui.khataSel = sel?.id ?? null;
         return `<div class="kh"><div class="kh__list">
           <div class="kh__search"><input id="khQ" type="search" placeholder="Naam ya gali dhoondhiye…" value="${esc(ui.khataQ)}" aria-label="Search customers"></div>
           <div class="kh__sort">${[["bal", "Baaki"], ["od", "Din"], ["name", "Naam"]].map(([k, l]) => `<button data-sort="${k}" class="${ui.khataSort === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <div id="khRows">${khataRows()}</div>
           <button class="bx kh__new" id="khNew" type="button"><span>+ Naya khata (bol kar)</span><i><svg width="14" height="14"><use href="#i-mic"/></svg></i></button>
-        </div><div class="kh__detail">${khataDetail(sel)}</div></div>`;
+        </div><div class="kh__detail">${sel ? khataDetail(sel) : '<div class="empty">Abhi koi khata nahi hai.</div>'}</div></div>`;
       },
       mount(root) {
         $("#khQ", root).addEventListener("input", (e) => { ui.khataQ = e.target.value; $("#khRows", root).innerHTML = khataRows(); });
         $$("[data-sort]", root).forEach((b) => b.addEventListener("click", () => { ui.khataSort = b.dataset.sort; render(); }));
         $("#khNew", root).addEventListener("click", () => runText("Naya khata, ", { prefillOnly: true }));
         bindPlays(root);
-        $$("[data-consent]", root).forEach((b) => b.addEventListener("click", () => { const c = cust(ui.khataSel); c.consent[b.dataset.consent] = !c.consent[b.dataset.consent]; store.save(); render(); }));
-        $("[data-act=wa]", root)?.addEventListener("click", () => {
+        $$("[data-consent]", root).forEach((b) => b.addEventListener("click", async () => {
+          const c = cust(ui.khataSel), channel = b.dataset.consent, allowed = !c.consent[channel];
+          if (API.DEMO_MODE) { c.consent[channel] = allowed; store.save(); render(); return; }
+          b.disabled = true;
+          try { await API.consent(c.id, channel, allowed); await syncAfterSave(); }
+          catch (error) { apiError(error); } finally { b.disabled = false; }
+        }));
+        $("[data-act=wa]", root)?.addEventListener("click", async () => {
           const c = cust(ui.khataSel), bal = D.balance(S, c.id);
           if (!c.consent.whatsapp) return toast("WhatsApp band", `${c.short} ne WhatsApp ki permission nahi di.`, "warn");
+          if (!API.DEMO_MODE) {
+            try { await API.outbox(c.id, "reminder"); await syncAfterSave(); toast("WhatsApp · simulated", "Reminder saved", "wa"); }
+            catch (error) { apiError(error); }
+            return;
+          }
           S.outbox.push({ ts: Date.now(), to: c.id, kind: "reminder", text: `Namaste ${c.short}, ${S.store.name} mein aapke ${m(bal)} baaki hain. UPI: upi://pay?pa=${S.store.upi}&am=${bal}` });
           store.save(); toast("WhatsApp · simulated", `Reminder + UPI link → ${c.short}`, "wa");
         });
@@ -295,14 +335,14 @@
     calls: {
       title: () => ["[04] Calls", "AI collection calls"],
       html(arg) {
-        const list = D.callList(S), ok = list.filter((r) => r.ok), win = D.inCallWindow(S);
+        const list = D.callList(S), ok = list.filter((r) => r.ok), win = callingNow();
         const log = S.calls.slice().sort((a, b) => b.ts - a.ts).slice(0, 10);
         const outbox = S.outbox.slice().reverse().slice(0, 6);
         return `
         <div class="callbar">
           <span class="status ${win ? "good" : "warning"}"><i></i>${win ? "Call ka samay hai (8 am – 7 pm)" : `Abhi call ka samay nahi · ${S.settings.callStart}:00–${S.settings.callEnd}:00`}</span>
           <div class="rules" style="margin-left:auto"><span><i></i>Always polite</span><span><i></i>Never threatening</span><span><i></i>Max ${S.settings.maxCallsPerWeek}× a week</span><span><i></i>Recorded</span></div>
-          <label class="chk"><input type="checkbox" id="demoHours" ${S.settings.demoAnyHour ? "checked" : ""}> Demo: allow any hour</label>
+          <label class="chk"><input type="checkbox" id="demoHours" ${API.DEMO_MODE ? "" : "disabled"} ${S.settings.demoAnyHour ? "checked" : ""}> Demo: allow any hour</label>
         </div>
         <div class="cl-grid">
           <div>
@@ -412,32 +452,53 @@
         <div class="set"><div class="set__h"><span class="label">[C]</span><h3 class="h-sm">AI calls</h3><p class="body" style="font-size:14px">Hamesha vinamra, kabhi dhamki nahi.</p></div><div class="set__b">
           ${field("Call ka samay", `<input type="number" min="6" max="12" data-set="callStart" value="${st.callStart}"> se <input type="number" min="15" max="21" data-set="callEnd" value="${st.callEnd}"> baje tak`)}
           ${field("Har customer ko max", `<input type="number" min="1" max="3" data-set="maxCallsPerWeek" value="${st.maxCallsPerWeek}"> call / hafta`)}
-          ${field("Demo mode", `<label class="chk"><input type="checkbox" data-set="demoAnyHour" ${st.demoAnyHour ? "checked" : ""}> Kisi bhi samay call allow (sirf demo)</label>`)}
+          ${API.DEMO_MODE ? field("Demo mode", `<label class="chk"><input type="checkbox" data-set="demoAnyHour" ${st.demoAnyHour ? "checked" : ""}> Kisi bhi samay call allow (sirf demo)</label>`) : ""}
         </div></div>
         <div class="set"><div class="set__h"><span class="label">[D]</span><h3 class="h-sm">Integrations</h3><p class="body" style="font-size:14px">Abhi simulated. Asli APIs baad mein plug hongi.</p></div><div class="set__b">
-          ${field("Speech to text", `<span class="pill ok">Browser (live)</span> <span class="pill sim">Whisper API · plug-in ready</span>`)}
-          ${field("Understanding", `<span class="pill ok">Rule-based JSON parser</span> <span class="pill sim">LLM (JSON only) · plug-in ready</span>`)}
-          ${field("Database", `<span class="pill ok">Browser storage + IndexedDB clips</span> <span class="pill sim">Supabase · plug-in ready</span>`)}
+          ${field("Speech to text", API.DEMO_MODE ? `<span class="pill ok">Browser speech</span>` : `<span class="pill ok">Browser live transcript · Sarvam final</span>`)}
+          ${field("Understanding", API.DEMO_MODE ? `<span class="pill ok">Rule-based JSON parser</span>` : `<span class="pill ok">Rules first · Nemotron fallback</span>`)}
+          ${field("Database", API.DEMO_MODE ? `<span class="pill ok">Browser storage + IndexedDB clips</span>` : `<span class="pill ok">Supabase · private recordings</span>`)}
           ${field("WhatsApp · UPI · Calls", `<span class="pill sim">Simulated in-app</span>`)}
         </div></div>
         <div class="set"><div class="set__h"><span class="label">[E]</span><h3 class="h-sm">Data</h3></div><div class="set__b">
           ${field("Export", `<button class="bx" id="exp" type="button"><span>Download JSON</span><i>↓</i></button>`)}
-          ${field("Demo data reset", `<button class="bx ${ui.resetArm ? "bx--red" : ""}" id="rst" type="button"><span>${ui.resetArm ? "Pakka? Dobara dabaiye" : "Reset to seed data"}</span><i>↺</i></button>`, "20 items, 8 customers, 40 din ka data wapas aa jayega.")}
-          ${field("Voice clips", `<button class="bx" id="clr" type="button"><span>Clear recorded clips</span><i>×</i></button>`)}
+          ${API.DEMO_MODE ? field("Demo data reset", `<button class="bx ${ui.resetArm ? "bx--red" : ""}" id="rst" type="button"><span>${ui.resetArm ? "Pakka? Dobara dabaiye" : "Reset to seed data"}</span><i>↺</i></button>`, "20 items, 8 customers, 40 din ka data wapas aa jayega.") : ""}
+          ${API.DEMO_MODE ? field("Voice clips", `<button class="bx" id="clr" type="button"><span>Clear recorded clips</span><i>×</i></button>`) : ""}
+          ${API.available && !API.DEMO_MODE ? field("Delete shop data", `<form id="shopDelete"><input name="confirm" aria-label="Type DELETE to confirm" placeholder="Type DELETE" pattern="DELETE" required><button class="bx bx--red" type="submit"><span>Delete shop and recordings</span><i>×</i></button></form>`, "Permanently deletes this shop’s ledger, customer details and recordings.") : ""}
         </div></div>`;
         function field(l, ctl, help) { return `<div class="field"><span>${l}${help ? `<small>${help}</small>` : ""}</span><div>${ctl}</div></div>`; }
       },
       mount(root) {
-        $$("[data-store]", root).forEach((i) => i.addEventListener("change", () => { S.store[i.dataset.store] = i.value.trim() || S.store[i.dataset.store]; store.save(); sideInfo(); toast("Saved", "Dukaan ki details update ho gayi."); }));
-        $$("[data-set]", root).forEach((i) => i.addEventListener("change", () => {
+        $$("[data-store]", root).forEach((i) => i.addEventListener("change", async () => {
+          const key = i.dataset.store, value = i.value.trim() || S.store[key];
+          if (!API.DEMO_MODE) {
+            try { await API.patchShop({ [key]: value }); await syncAfterSave(); } catch (error) { apiError(error); render(); }
+          } else { S.store[key] = value; store.save(); sideInfo(); }
+        }));
+        $$("[data-set]", root).forEach((i) => i.addEventListener("change", async () => {
           const k = i.dataset.set;
           let v = i.type === "checkbox" ? i.checked : i.type === "range" || i.type === "number" ? parseFloat(i.value) : i.value;
           if (i.dataset.scale) v *= +i.dataset.scale;
-          S.settings[k] = v; store.save(); sideInfo(); soundIcon();
+          if (!API.DEMO_MODE) {
+            try { await API.patchShop({ settings: { [k]: v } }); await syncAfterSave(); } catch (error) { apiError(error); render(); }
+          } else { S.settings[k] = v; store.save(); sideInfo(); soundIcon(); }
         }));
         $("#exp", root).addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" })); a.download = "kathai-data.json"; a.click(); });
-        $("#rst", root).addEventListener("click", () => { if (!ui.resetArm) { ui.resetArm = true; render(); setTimeout(() => { ui.resetArm = false; if (current === "settings") render(); }, 4000); return; } ui.resetArm = false; store.reset(); S = store.state; toast("Reset", "Seed data wapas aa gaya."); render(); });
-        $("#clr", root).addEventListener("click", async () => { await VO.clips.clear(); toast("Cleared", "Voice clips hata diye."); });
+        $("#rst", root)?.addEventListener("click", () => { if (!ui.resetArm) { ui.resetArm = true; render(); setTimeout(() => { ui.resetArm = false; if (current === "settings") render(); }, 4000); return; } ui.resetArm = false; store.reset(); S = store.state; toast("Reset", "Seed data wapas aa gaya."); render(); });
+        $("#clr", root)?.addEventListener("click", async () => { await VO.clips.clear(); toast("Cleared", "Voice clips hata diye."); });
+        $("#shopDelete", root)?.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget, button = $("button", form);
+          if (new FormData(form).get("confirm") !== "DELETE") return;
+          button.disabled = true;
+          try {
+            await API.deleteShop();
+            for (const q of S.queue) await VO.clips.remove(q.clipId);
+            localStorage.removeItem(queueKey());
+            await API.signOut();
+            toast("Deleted", "Shop data and recordings deleted.");
+          } catch (error) { apiError(error); } finally { button.disabled = false; }
+        });
       },
     },
   };
@@ -507,7 +568,7 @@
     if (changed) main.scrollTop = 0;
   }
   addEventListener("hashchange", route);
-  const refresh = () => { S = store.state; render(); };
+  const refresh = () => { if (API.DEMO_MODE) S = store.state; render(); };
 
   function badges() {
     const set = (k, v, red) => { const b = $(`[data-badge=${k}]`); if (b) { b.textContent = v || ""; b.classList.toggle("red", !!red); } };
@@ -521,19 +582,28 @@
   }
   function sideInfo() {
     $("#storeName").textContent = S.store.name; $("#storeArea").textContent = S.store.area;
-    $("#sttText").textContent = VO.supported.stt ? `Voice · ${S.settings.lang === "hi-IN" ? "Hindi" : "Hinglish"}` : "Typing mode (no voice in this browser)";
-    $("#sttDot").classList.toggle("off", !VO.supported.stt);
+    $("#sttText").textContent = (VO.supported.stt || (!API.DEMO_MODE && VO.supported.rec)) ? `Voice · ${S.settings.lang === "hi-IN" ? "Hindi" : "Hinglish"}` : "Typing mode (no voice in this browser)";
+    $("#sttDot").classList.toggle("off", !(VO.supported.stt || (!API.DEMO_MODE && VO.supported.rec)));
     const box = $("#acct");
     if (!box) return;
-    const s = AU && AU.session();
-    box.innerHTML = s
-      ? `<span class="label label--muted">Logged in</span><b>${esc(s.user.method === "phone" ? AU.maskPhone(s.user.phone) : s.user.email || "Google account")}</b><button class="ct-acct__btn label" id="btnLogout" type="button">Log out</button>`
-      : `<span class="label label--muted">Demo mode</span><b>Sample shop · nothing is saved</b><a class="ct-acct__btn label" href="login.html?next=counter">Log in to open your khata →</a>`;
-    const out = $("#btnLogout");
-    if (out) out.addEventListener("click", async () => { await AU.signOut(); location.assign("login.html"); });
+    const account = API.account;
+    const profile = API.DEMO_MODE && !API.available && !AU.isDemo() ? AU.session() : null;
+    const phone = account?.phone?.replace(/^\+?91/, "") || profile?.user.phone;
+    const identity = phone ? AU.maskPhone(phone) : account?.email || profile?.user.email || "Shop account";
+    box.innerHTML = account || profile
+      ? `<span class="label label--muted">${account ? "Logged in" : "Demo profile"}</span><b>${esc(identity)}</b><button class="ct-acct__btn label" id="btnLogout" type="button">Log out</button>`
+      : `<span class="label label--muted">Demo mode</span><b>Not saved to an account</b><a class="ct-acct__btn label" href="login.html?next=counter">Log in to open your khata →</a>`;
+    $("#btnLogout")?.addEventListener("click", async () => {
+      try { await AU.signOut(); location.assign("login.html"); } catch (error) { apiError(error); }
+    });
   }
   function net() { const on = navigator.onLine; $("#netDot").classList.toggle("off", !on); $("#netText").textContent = on ? "Online" : "Offline · queue on"; }
-  addEventListener("online", () => { net(); if (S.queue.length) toast("Wapas online", `${S.queue.length} voice entry process karni hai (Home).`); });
+  addEventListener("online", () => {
+    net();
+    if (!S.queue.length) return;
+    if (!API.DEMO_MODE && !VC.busy) void processQueued(S.queue[0].id);
+    else toast("Wapas online", `${S.queue.length} voice entry process karni hai (Home).`);
+  });
   addEventListener("offline", net);
   function clock() { const d = new Date(); $("#clock").innerHTML = `${d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}<br>${fmtTime(d)}`; }
   function soundIcon() { $("#btnSound use").setAttribute("href", S.settings.tts || S.settings.sound ? "#i-vol" : "#i-mute"); }
@@ -565,18 +635,48 @@
   const setState = (t) => { vsState.textContent = t; };
   const add = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); const n = t.content.firstElementChild; vsBody.appendChild(n); vsBody.scrollTop = vsBody.scrollHeight; return n; };
   const guard = (run) => { if (run !== VC.run) throw new Cancel(); };
-  async function say(text, force) { if (!S.settings.tts && !force) return; await VO.speak(text, { rate: S.settings.rate }); }
+  let speechRequest;
+  async function say(text, force) {
+    if (!S.settings.tts && !force) return;
+    if (!API.DEMO_MODE && navigator.onLine && text) {
+      speechRequest?.abort();
+      const pending = new AbortController();
+      speechRequest = pending;
+      try {
+        const blob = await API.tts(text, "hi-IN", pending.signal);
+        if (pending.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        try { if (await VO.play(url, S.settings.rate)) return; }
+        finally { URL.revokeObjectURL(url); }
+      } catch (error) { if (error.name === "AbortError") return; }
+      finally { if (speechRequest === pending) speechRequest = null; }
+    }
+    await VO.speak(text, { rate: S.settings.rate });
+  }
   function level(buf) { waveBars.forEach((b, i) => { b.style.height = Math.max(3, (buf[i % buf.length] / 255) * 24) + "px"; }); }
 
   function cancelAll(msg) {
     VC.run++; VC.busy = false; VC.listening = false; VC.finish = null; VC.interpret = null;
-    VO.abort(); VO.hush();
+    speechRequest?.abort(); VO.abort(); VO.hush();
     micBtn.classList.remove("is-live", "is-busy");
     hintEl.textContent = "Hold to speak";
     if (msg) { add(`<div class="vs-done grey"><span class="chk2"><svg width="16" height="16"><use href="#i-x"/></svg></span><span>${esc(msg)}</span></div>`); VC.closeT = setTimeout(() => sheet(false), 1400); }
     else sheet(false);
   }
 
+  async function sarvamFinal(res, run) {
+    setState("Samajh rahi hoon…");
+    try {
+      const result = await API.stt(res.clip, S.settings.lang === "hi-IN" ? "hi-IN" : "unknown");
+      guard(run);
+      return { ...res, text: result.transcript, confidence: result.confidence ?? (res.confidence || 0.9), remoteClip: result.clip_id, noStt: false };
+    } catch (error) {
+      guard(run);
+      const retry = !navigator.onLine || ["network", "speech_timeout", "speech_unavailable", "database_unavailable"].includes(error.code);
+      if (error.code !== "no_speech") apiError(error);
+      return { ...res, text: "", noStt: retry, clip: retry ? res.clip : null };
+    }
+  }
   /** Capture one utterance. Returns {text, confidence, clip, secs} (text may be ""). */
   async function capture(run, { silenceMs, maxMs = 15000, record = true, label = "Sun rahi hoon…" } = {}) {
     const offline = !navigator.onLine;
@@ -586,17 +686,23 @@
     hintEl.textContent = offline ? "Recording… (offline)" : "Bol rahe hain… chup hone par ruk jayega";
     const heard = add(`<div class="vs-heard"><span class="interim">…</span><span class="caret"></span></div>`);
     try {
-      const res = await VO.listen({
+      let res = await VO.listen({
         lang: S.settings.lang, silenceMs: silenceMs || S.settings.silenceMs, maxMs, record, recordOnly: offline,
         onLevel: level,
         onInterim: (t) => { heard.innerHTML = `${esc(t)}<span class="caret"></span>`; },
       });
       guard(run);
+      if (!API.DEMO_MODE && record && res.clip && !offline) res = await sarvamFinal(res, run);
       heard.innerHTML = esc(res.text) || `<span class="interim">${res.noStt ? (offline ? "Recorded (offline)" : "Recorded") : "Kuch suna nahi"}</span>`;
       return { ...res, offline, node: heard };
     } catch (e) {
       if (e instanceof Cancel) throw e;
       guard(run);
+      if (!API.DEMO_MODE && record && e.clip && navigator.onLine && e.code !== "mic") {
+        const res = await sarvamFinal({ text: "", clip: e.clip }, run);
+        heard.textContent = res.text || "Kuch suna nahi";
+        return { ...res, offline: !navigator.onLine, node: heard };
+      }
       heard.remove();
       if (e.code === "mic" || e.code === "not-allowed" || e.code === "service-not-allowed") { toast("Mic band hai", "Browser mein microphone allow kijiye, ya neeche likh kar entry kijiye.", "warn"); $("#typeForm").classList.add("flash"); return { text: "", blocked: true }; }
       if (e.code === "network") return { text: "", clip: e.clip, offline: true, noStt: true };
@@ -614,7 +720,7 @@
       const box = add(`<div class="vs-ask ${warn ? "warn" : ""}"><span class="label">${esc(k)}</span><q>${esc(q)}</q>${note ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:13.5px;opacity:.8">${esc(note)}</span>` : ""}<div class="vs-opts">${opts.map((o, i) => `<button type="button" data-i="${i}" class="${o.cls || ""}">${esc(o.label)}</button>`).join("")}</div></div>`);
       setState(k);
       let done = false;
-      const finish = (v) => { if (done) return; done = true; VC.finish = null; VC.interpret = null; VO.abort(); $$("button", box).forEach((b) => (b.disabled = true)); resolve(v); };
+      const finish = (v) => { if (done) return; done = true; VC.finish = null; VC.interpret = null; VO.abort(); if (!API.DEMO_MODE) { speechRequest?.abort(); VO.hush(); } $$("button", box).forEach((b) => (b.disabled = true)); resolve(v); };
       VC.finish = finish; VC.interpret = interpret;
       $$("button", box).forEach((b) => b.addEventListener("click", () => finish({ ...opts[b.dataset.i], via: "button" })));
       try {
@@ -641,6 +747,7 @@
 
   /* --------------------------- Entry points ------------------------------ */
   async function begin() {
+    if (!API.DEMO_MODE && !S.shopId) return toast("Shop loading", "Try again in a moment.", "warn");
     if (VC.busy) { if (VC.listening) VO.stop(); return; }
     const run = ++VC.run;
     VC.busy = true; VC.voiceMode = true;
@@ -648,18 +755,39 @@
     micBtn.classList.add("is-busy");
     try {
       VO.hush();
-      if (!VO.supported.stt && navigator.onLine) {
+      if (!VO.supported.stt && (API.DEMO_MODE || !VO.supported.rec) && navigator.onLine) {
         add(`<div class="vs-ask"><span class="label">Typing mode</span><q>Is browser mein voice nahi chalti. Neeche likh kar entry kijiye (Chrome ya Edge mein voice chalegi).</q></div>`);
         $("#typeForm").classList.add("flash"); $("#typeInput").focus();
         VC.busy = false; micBtn.classList.remove("is-busy"); return;
       }
       const res = await capture(run, {});
       if (res.blocked) { VC.busy = false; micBtn.classList.remove("is-busy"); sheet(false); return; }
-      await handle(run, { text: res.text, confidence: res.confidence, clip: res.clip, secs: res.secs, offline: res.offline, noStt: res.noStt });
+      await handle(run, { text: res.text, confidence: res.confidence, clip: res.clip, remoteClip: res.remoteClip, secs: res.secs, offline: res.offline, noStt: res.noStt });
     } catch (e) { if (!(e instanceof Cancel)) { console.error(e); cancelAll("Kuch gadbad hui. Phir se boliye."); } }
   }
 
+  async function processQueued(id) {
+    if (API.DEMO_MODE || VC.busy || !navigator.onLine) return;
+    const q = S.queue.find((entry) => entry.id === id);
+    if (!q) return;
+    const run = ++VC.run;
+    VC.busy = true; VC.voiceMode = false; vsBody.innerHTML = ""; sheet(true);
+    setState("Samajh rahi hoon…");
+    try {
+      const blob = await VO.clips.get(q.clipId); guard(run);
+      if (!blob) throw new Error("The recording is unavailable on this device.");
+      const result = await API.stt(blob, S.settings.lang === "hi-IN" ? "hi-IN" : "unknown"); guard(run);
+      S.queue = S.queue.filter((entry) => entry.id !== id);
+      saveQueue(); await VO.clips.remove(q.clipId); guard(run);
+      add(`<div class="vs-heard">${esc(result.transcript)}</div>`);
+      await handle(run, { text: result.transcript, confidence: result.confidence ?? 0.9, clip: blob, remoteClip: result.clip_id, secs: q.secs });
+    } catch (error) {
+      if (error instanceof Cancel) return;
+      apiError(error); cancelAll("Voice entry abhi process nahi hui.");
+    }
+  }
   async function runText(text, { chip = false, prefillOnly = false } = {}) {
+    if (!API.DEMO_MODE && !S.shopId) return toast("Shop loading", "Try again in a moment.", "warn");
     if (prefillOnly) { $("#typeInput").value = text; $("#typeInput").focus(); return; }
     if (VC.finish && VC.interpret) { // answering a pending question by typing
       const v = VC.interpret(text);
@@ -686,14 +814,21 @@
         const id = D.uid("clip");
         await VO.clips.put(id, src.clip);
         S.queue.push({ id: D.uid("q"), ts: Date.now(), clipId: id, secs: src.secs });
-        store.save();
+        saveQueue();
         add(`<div class="vs-done grey"><span class="chk2">⏳</span><span>Baad mein process hoga.<small>Internet aate hi Home par dikhega. Voice clip safe hai.</small></span></div>`);
         await say("Baad mein process hoga.");
         finishRun(run, 1800); return;
       }
     }
     const text = (src.text || "").trim();
-    const r = N.understand(text, S, { sttConfidence: src.typed || src.chip ? 1 : src.confidence || 0.8 });
+    const confidence = src.typed || src.chip ? 1 : src.confidence ?? 0.8;
+    let r;
+    if (!API.DEMO_MODE && text && navigator.onLine) {
+      try { r = await API.understand(text, confidence); } catch {}
+      guard(run);
+    }
+    r ??= N.understand(text, S, { sttConfidence: confidence });
+    src.llm = r.llm_json;
     if (r.corrected && src.node == null) {
       const last = $$(".vs-heard", vsBody).pop();
       if (last) last.innerHTML = esc(text).replace(/(nahi nahi|nahin nahin|galat|no no|sorry)(.*)$/i, '<span style="color:var(--sindoor)">$1$2</span>');
@@ -761,6 +896,7 @@
     }
 
     // ---------- safety checks ----------
+    src.acknowledgements = {};
     const credit = act.intent === "udhaar" || (act.intent === "sale" && act.payType === "udhaar");
     const amountNow = act.intent === "sale" ? D.billTotal(act.items.map((l) => ({ qty: l.qty, price: item(l.id).sell }))) : act.amount;
     if (c && credit) {
@@ -768,15 +904,18 @@
       if (amountNow > 10000 || (usual > 0 && amountNow > usual * 5)) {
         const a = await ask(run, `${m(amountNow)}? Yeh ${c.short} ke usual ${usual ? m(usual) : ""} se kaafi zyada hai. Pakka likhoon?`, yesNo, { k: "Dobara check", warn: true, interpret: yn });
         if (a.value !== "yes") return cancelAll("Theek hai, nahi likha.");
+        src.acknowledgements.unusual = true;
       }
       const bal = D.balance(S, c.id), od = D.overdueDays(S, c.id);
       if (bal > 0 && od >= 30) {
         const a = await ask(run, `${c.short} ke ${m(bal)} pehle se baaki hain, ${od} din se. Phir bhi likh doon?`, yesNo, { k: "Late payer", warn: true, interpret: yn });
         if (a.value !== "yes") return cancelAll("Theek hai, nahi likha. Kuch save nahi hua.");
+        src.acknowledgements.late = true;
       }
     } else if (act.intent === "payment" && amountNow > 10000) {
       const a = await ask(run, `${m(amountNow)} mile? Bada amount hai. Pakka?`, yesNo, { k: "Dobara check", warn: true, interpret: yn });
       if (a.value !== "yes") return cancelAll("Theek hai, nahi likha.");
+      src.acknowledgements.unusual = true;
     }
     return confirmAndSave(run, src, act, c, { corrected: r.corrected });
   }
@@ -803,8 +942,15 @@
       const a = await ask(run, `${nm} naam ka khata nahi hai. Naya khata bana doon?`, yesNo, { k: "Naya khata?", interpret: yn });
       if (a.value !== "yes") return null;
       const b = await ask(run, `${nm} ji ko call aur WhatsApp bhej sakte hain?`, yesNo, { k: "Permission", interpret: yn });
-      const c = D.apply(S, { intent: "new_customer", name: nm, consent: b.value === "yes" }, { text: `Naya khata: ${nm}`, source: "voice" });
-      store.save();
+      const action = { intent: "new_customer", name: nm, consent: b.value === "yes" };
+      let c;
+      if (API.DEMO_MODE) { c = D.apply(S, action, { text: "Naya khata: " + nm, source: "voice" }); store.save(); }
+      else {
+        try {
+          const saved = await API.saveEntry({ action, spoken_text: "Naya khata: " + nm, source: "voice", confirmed: true, request_id: crypto.randomUUID(), revision: S.revision });
+          await syncAfterSave(); guard(run); c = cust(saved.entry.customerId);
+        } catch (error) { if (error instanceof Cancel) throw error; apiError(error); return null; }
+      }
       toast("Naya khata bana", `${nm} · ${b.value === "yes" ? "call + WhatsApp allowed" : "no calls/WhatsApp"}`);
       return c;
     }
@@ -847,6 +993,7 @@
   async function confirmAndSave(run, src, act, c, { corrected = false, note = null } = {}) {
     act.corrected = corrected;
     const card = cardFor(act, c);
+    const revision = S.revision;
     add(card.html);
     const a = await ask(run, card.q, yesNo, { k: "Sahi hai?", interpret: yn, note });
     if (a.value === "correction") {
@@ -856,18 +1003,38 @@
     if (a.value !== "yes") return cancelAll("Theek hai, cancel kar diya. Kuch save nahi hua.");
 
     // ---- save (the only place an entry is written) ----
-    let clipId = null;
-    if (src.clip && src.clip.existingId) clipId = src.clip.existingId;
-    else if (src.clip) { clipId = D.uid("clip"); await VO.clips.put(clipId, src.clip); }
+    let clipId = src.remoteClip ?? null;
+    if (API.DEMO_MODE) {
+      if (src.clip?.existingId) clipId = src.clip.existingId;
+      else if (src.clip) { clipId = D.uid("clip"); await VO.clips.put(clipId, src.clip); }
+    }
     guard(run);
     if (act.intent === "new_customer") {
       const b = await ask(run, `${act.name.split(" ")[0]} ji ko call aur WhatsApp bhej sakte hain?`, yesNo, { k: "Permission", interpret: yn });
       act.consent = b.value === "yes";
     }
-    const balBefore = c ? D.balance(S, c.id) : 0;
     const itBefore = act.itemId ? item(act.itemId).sell : 0;
-    const e = D.apply(S, act, { text: src.text, clipId, source: src.typed ? "typed" : "voice", conf: src.confidence });
-    store.save();
+    let e, saved;
+    if (API.DEMO_MODE) {
+      e = D.apply(S, act, { text: src.text, clipId, source: src.typed ? "typed" : "voice", conf: src.confidence });
+      store.save();
+    } else {
+      try {
+        src.requestId ??= crypto.randomUUID();
+        saved = await API.saveEntry({
+          action: act, spoken_text: src.text, clip_id: clipId, source: src.typed || src.chip ? "typed" : "voice",
+          confirmed: true, confidence: src.typed || src.chip ? 1 : src.confidence, llm_json: src.llm,
+          request_id: src.requestId, revision, acknowledgements: src.acknowledgements,
+        });
+        e = saved.entry;
+        await syncAfterSave(); guard(run);
+      } catch (error) {
+        if (error instanceof Cancel) throw error;
+        if (error.code === "stale_state") await syncAfterSave();
+        guard(run); apiError(error);
+        return cancelAll(error.code === "stale_state" ? "Naya hisaab dekh kar phir confirm kijiye." : "Entry save ki tasdeeq nahi hui.");
+      }
+    }
     if (S.settings.sound) VO.chime("ok");
 
     let msg = "";
@@ -877,16 +1044,18 @@
     if (act.intent === "stock_in") msg = `${act.qty} ${shortItem(item(act.itemId))} jod diye. Ab stock ${item(act.itemId).stock}.`;
     if (act.intent === "price") msg = `${shortItem(item(act.itemId))} ab ${m(itBefore)} se ${m(act.price)}.`;
     if (act.intent === "new_customer") msg = `${act.name} ji ka khata ban gaya.`;
-    void balBefore;
+    if (saved) msg = saved.replyText;
 
-    const custNow = c || (act.intent === "new_customer" ? e : null);
+    const custNow = c || (act.intent === "new_customer" ? (saved ? cust(e.customerId) : e) : null);
     const pills = [];
     if (clipId) pills.push(`<span class="pill ok">Voice clip saved${src.secs ? " · " + src.secs.toFixed(1) + "s" : ""}</span>`);
     else pills.push(`<span class="pill">${src.typed ? "Typed entry" : "Demo entry"}</span>`);
     pills.push(`<span class="pill">Conf ${(src.typed || src.chip ? 1 : src.confidence || 0.8).toFixed(2)}</span>`);
-    if (c && c.consent.whatsapp && ["sale", "udhaar", "payment"].includes(act.intent)) {
-      S.outbox.push({ ts: Date.now(), to: c.id, kind: "voice receipt", text: `${S.store.name}: ${msg}` });
-      store.save();
+    if (c && c.consent.whatsapp && (!saved || !c.flags.includes("wrong")) && ["sale", "udhaar", "payment"].includes(act.intent)) {
+      if (!saved) {
+        S.outbox.push({ ts: Date.now(), to: c.id, kind: "voice receipt", text: `${S.store.name}: ${msg}` });
+        store.save();
+      }
       pills.push(`<span class="pill ok">WhatsApp receipt ✓</span>`);
       toast("WhatsApp voice receipt · simulated", `→ ${c.short}: ${msg}`, "wa");
     } else if (!c && act.intent === "sale") pills.push(`<span class="pill">Saved as proof of sale</span>`);
@@ -911,9 +1080,9 @@
       VC.busy = false; micBtn.classList.remove("is-busy"); hintEl.textContent = "Likh kar entry kijiye"; VC.failures = 0;
       return;
     }
-    if (VC.voiceMode && VO.supported.stt && navigator.onLine) {
+    if (VC.voiceMode && (VO.supported.stt || (!API.DEMO_MODE && VO.supported.rec)) && navigator.onLine) {
       const res = await capture(run, {});
-      return handle(run, { text: res.text, confidence: res.confidence, clip: res.clip, secs: res.secs });
+      return handle(run, { text: res.text, confidence: res.confidence, clip: res.clip, remoteClip: res.remoteClip, secs: res.secs, offline: res.offline, noStt: res.noStt });
     }
     VC.busy = false; micBtn.classList.remove("is-busy");
   }
@@ -930,7 +1099,11 @@
     try { await spokenIn(run, kind); } catch (e) { if (!(e instanceof Cancel)) console.error(e); }
   }
   async function spokenIn(run, kind) {
-    const t = kind === "plan" ? D.morningPlan(S).text : D.eveningSummary(S).text;
+    let t = kind === "plan" ? D.morningPlan(S).text : D.eveningSummary(S).text;
+    if (!API.DEMO_MODE) {
+      try { t = (await API.summary(kind)).text; } catch (error) { apiError(error); }
+      guard(run);
+    }
     add(`<div class="vs-ask"><span class="label">${kind === "plan" ? "☀ Aaj ka plan" : "☾ Aaj ka hisaab"}</span><q>${esc(t)}</q></div>`);
     setState(kind === "plan" ? "Aaj ka plan" : "Aaj ka hisaab");
     await say(t, true);
@@ -953,11 +1126,21 @@
     const body = $("#cwBody"), win = $("#callwin");
     if (!body) return;
     const bal = D.balance(S, c.id);
-    const outcome = pickOutcome(c);
+    let remoteCall;
+    if (!API.DEMO_MODE) {
+      CALL.running = true;
+      try { remoteCall = await API.runCall(c.id, ui.sim === "auto" ? undefined : ui.sim); }
+      catch (error) { CALL.running = false; apiError(error); return; }
+    }
+    const outcome = remoteCall?.outcome ?? pickOutcome(c);
     const d1 = new Date(Date.now() + 7 * D.DAY), d2 = new Date(Date.now() + 14 * D.DAY);
     const half = Math.max(100, Math.round(bal / 2 / 50) * 50);
-    const OPEN = `Namaste ${c.short}, ${S.store.name} ki taraf se AI sahayak bol rahi hoon. Call record ho rahi hai. Aapke ${m(bal)} baaki hain. Kab tak de payenge?`;
-    const S2 = {
+    const OPEN = remoteCall?.transcript[0] ?? `Namaste ${c.short}, ${S.store.name} ki taraf se AI sahayak bol rahi hoon. Call record ho rahi hai. Aapke ${m(bal)} baaki hain. Kab tak de payenge?`;
+    const S2 = remoteCall ? {
+      lines: remoteCall.transcript.slice(1).map((text, i) => [i % 2 ? "a" : "c", text]),
+      sum: remoteCall.summary, promise: remoteCall.promise,
+      remoteLink: remoteCall.upiLink,
+    } : {
       date: { lines: [["c", `Haan ji, ${d1.getDate()} tareekh tak de dunga.`], ["a", `Ji, ${d1.getDate()} tareekh likh liya. UPI link bhej rahi hoon.`]], sum: `${c.short} ne ${d1.getDate()} tareekh ka vaada kiya. UPI link bheja.`, promise: d1.getTime(), upi: bal },
       part: { lines: [["c", `Abhi poora nahi, ${half} de sakta hoon.`], ["a", `Koi baat nahi. Baaki ${m(bal - half)} kab tak?`], ["c", "Agle hafte."], ["a", `Theek hai, likh liya. ${m(half)} ka UPI link bhej rahi hoon.`]], sum: `${c.short}: ${m(half)} abhi, baaki ${m(bal - half)} agle hafte ka vaada.`, promise: d1.getTime(), upi: half },
       dispute: { lines: [["c", "Maine to pichhle hafte de diya tha!"], ["a", "Main dukaandar ji ko bata deti hoon."]], sum: `${c.short} hisaab se sehmat nahi. Khata ke voice clips sun kar baat kijiye.`, flag: "dispute" },
@@ -984,21 +1167,24 @@
     else { await line("a", OPEN); for (const [r, t] of S2.lines) await line(r, t); }
     win.classList.remove("is-live"); clearInterval(CALL.timer);
 
+    if (remoteCall) await syncAfterSave();
+    else {
     S.calls.push({ id: D.uid("k"), ts: Date.now(), customerId: c.id, outcome, summary: S2.sum, promise: S2.promise || null, transcript: [OPEN, ...S2.lines.map((l) => l[1])] });
     if (S2.flag && !c.flags.includes(S2.flag)) c.flags.push(S2.flag);
     if (S2.consentOff) c.consent.call = false;
     if (S2.upi) S.outbox.push({ ts: Date.now(), to: c.id, kind: "UPI link", text: `upi://pay?pa=${S.store.upi}&am=${S2.upi}` });
     store.save();
+    }
     const n = document.createElement("div");
     n.className = "summary";
-    n.innerHTML = `<span class="summary__ic" style="background:var(--haldi-soft);color:#8a5c00">🔊</span><span class="summary__k">Owner ko summary · ${esc(OUT_LABEL[outcome])}</span><span class="summary__t">${esc(S2.sum)}</span>${S2.upi ? `<span class="upi"><span>upi://pay?pa=${esc(S.store.upi)}&amp;am=${S2.upi}</span><span style="color:var(--leaf)">Bheja ✓</span></span>` : ""}`;
+    n.innerHTML = `<span class="summary__ic" style="background:var(--haldi-soft);color:#8a5c00">🔊</span><span class="summary__k">Owner ko summary · ${esc(OUT_LABEL[outcome])}</span><span class="summary__t">${esc(S2.sum)}</span>${S2.remoteLink ? `<span class="upi"><span>${esc(S2.remoteLink)}</span><span style="color:var(--leaf)">Bheja ✓</span></span>` : S2.upi ? `<span class="upi"><span>upi://pay?pa=${esc(S.store.upi)}&amp;am=${S2.upi}</span><span style="color:var(--leaf)">Bheja ✓</span></span>` : ""}`;
     body.appendChild(n); body.scrollTop = body.scrollHeight;
     await say(S2.sum, true);
     CALL.running = false;
     return outcome;
   }
   function canCall(c, quiet) {
-    if (!D.inCallWindow(S)) { if (!quiet) toast("Call ka samay nahi", `Calls sirf ${S.settings.callStart}–${S.settings.callEnd} baje. Demo ke liye Calls page par toggle on kijiye.`, "warn"); return false; }
+    if (!callingNow()) { if (!quiet) toast("Call ka samay nahi", `Calls sirf ${S.settings.callStart}–${S.settings.callEnd} baje. Demo ke liye Calls page par toggle on kijiye.`, "warn"); return false; }
     const row = D.callList(S).find((r) => r.c.id === c.id);
     if (!row || !row.ok) { if (!quiet) toast("Call nahi hogi", row ? row.why : "Kuch baaki nahi", "warn"); return false; }
     return true;
@@ -1012,7 +1198,7 @@
   }
   async function callBatch() {
     if (CALL.running) return;
-    if (!D.inCallWindow(S)) return canCall({ id: "" });
+    if (!callingNow()) return canCall({ id: "" });
     const list = D.callList(S).filter((r) => r.ok);
     for (const r of list) { if (current !== "calls") break; await runCall(r.c); await sleep(900); }
     refresh();
@@ -1021,13 +1207,13 @@
     if (r.scope === "due") {
       const list = D.callList(S).filter((x) => x.ok);
       if (!list.length) { add(`<div class="vs-done grey"><span class="chk2">📞</span><span>Abhi kisi ko call nahi karni.</span></div>`); await say("Abhi kisi ko call nahi karni."); return finishRun(run); }
-      if (!D.inCallWindow(S)) { const msg = `Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`; add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
+      if (!callingNow()) { const msg = `Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`; add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
       const a = await ask(run, `${list.length} ${list.length === 1 ? "vyakti hai" : "log hain"}. Call laga doon?`, yesNo, { k: "AI calls", interpret: yn, note: list.map((x) => `${x.c.short} ${m(x.bal)}`).join(" · ") });
       if (a.value !== "yes") return cancelAll("Theek hai, abhi nahi.");
       finishRun(run, 600); location.hash = "#calls"; await sleep(400); callBatch(); return;
     }
     const c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai.");
-    if (!canCall(c, true)) { const row = D.callList(S).find((x) => x.c.id === c.id); const msg = !D.inCallWindow(S) ? "Abhi call ka samay nahi." : `${c.short} ko call nahi hogi: ${row ? row.why : "kuch baaki nahi"}.`; add(`<div class="vs-done grey"><span class="chk2">📞</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2400); }
+    if (!canCall(c, true)) { const row = D.callList(S).find((x) => x.c.id === c.id); const msg = !callingNow() ? "Abhi call ka samay nahi." : `${c.short} ko call nahi hogi: ${row ? row.why : "kuch baaki nahi"}.`; add(`<div class="vs-done grey"><span class="chk2">📞</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2400); }
     const a = await ask(run, `${c.short} ko call laga doon?`, yesNo, { k: "AI call", interpret: yn });
     if (a.value !== "yes") return cancelAll("Theek hai.");
     finishRun(run, 600); callOne(c.id);
@@ -1054,10 +1240,32 @@
   addEventListener("keyup", (e) => { const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); if (e.code === "Space" && !typing && VC.listening) VO.stop(); });
   $("#btnPlan").addEventListener("click", () => spoken("plan"));
   $("#btnSummary").addEventListener("click", () => spoken("summary"));
-  $("#btnSound").addEventListener("click", () => { const on = !(S.settings.tts || S.settings.sound); S.settings.tts = on; S.settings.sound = on; store.save(); soundIcon(); toast(on ? "Sound on" : "Sound off", on ? "Jawab bol kar sunaye jayenge." : "Sirf screen par dikhega."); if (!on) VO.hush(); });
+  $("#btnSound").addEventListener("click", async () => {
+    const on = !(S.settings.tts || S.settings.sound);
+    if (!on) { speechRequest?.abort(); VO.hush(); }
+    if (API.DEMO_MODE) { S.settings.tts = on; S.settings.sound = on; store.save(); soundIcon(); }
+    else {
+      try { await API.patchShop({ settings: { tts: on, sound: on } }); await syncAfterSave(); }
+      catch (error) { apiError(error); return; }
+    }
+    toast(on ? "Sound on" : "Sound off", on ? "Jawab bol kar sunaye jayenge." : "Sirf screen par dikhega.");
+  });
 
-  store.on(() => { S = store.state; badges(); });
+  store.on(() => { if (API.DEMO_MODE) { S = store.state; badges(); } });
   sideInfo(); net(); clock(); soundIcon(); setInterval(clock, 30000);
   window.__kathai = { S: () => S, runText, store };
   route();
+  let sessionOwner = null;
+  async function sessionChanged() {
+    if (VC.busy && sessionOwner !== API.user) cancelAll();
+    sessionOwner = API.user;
+    if (API.DEMO_MODE) S = store.state;
+    else if (S.shopId) S = store.state;
+    sideInfo(); soundIcon(); render();
+    if (!API.DEMO_MODE) {
+      await syncAfterSave();
+      if (navigator.onLine && S.shopId && S.queue.length) void processQueued(S.queue[0].id);
+    }
+  }
+  API.init().then(() => { API.onSession(sessionChanged); return sessionChanged(); });
 })();

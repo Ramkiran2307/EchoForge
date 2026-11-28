@@ -276,7 +276,7 @@
     const sales = s.map((r) => r.sales);
     const avg = sales.reduce((a, b) => a + b, 0) / sales.length;
     const sd = Math.sqrt(sales.reduce((a, b) => a + (b - avg) ** 2, 0) / sales.length);
-    const cv = sd / avg;
+    const cv = avg ? sd / avg : 0;
     const daysRecorded = s.filter((r) => r.sales > 0).length;
     const given = s.reduce((a, r) => a + r.udhaar, 0);
     const got = s.reduce((a, r) => a + r.collected, 0);
@@ -295,12 +295,12 @@
     const late = state.customers.filter((c) => overdueDays(state, c.id, now) >= 30 && balance(state, c.id) > 0).length;
 
     const scores = {
-      consistency: Math.round(Math.max(0, 1 - cv * 2) * 100),
+      consistency: avg ? Math.round(Math.max(0, 1 - cv * 2) * 100) : 0,
       records: Math.round((daysRecorded / 39) * 100),
       recovery: Math.round(recovery * 100),
       margin: Math.round(Math.min(1, margin / 0.12) * 100),
       stock: Math.round(Math.max(0, Math.min(1, turnover / 2.5) - deadValue / Math.max(1, stockValue)) * 100),
-      risk: Math.round(Math.max(0, 1 - late / state.customers.length * 2) * 100),
+      risk: Math.round(Math.max(0, 1 - late / Math.max(1, state.customers.length) * 2) * 100),
     };
     const W = { consistency: 0.2, records: 0.2, recovery: 0.25, margin: 0.1, stock: 0.1, risk: 0.15 };
     const score = Math.round(Object.keys(W).reduce((a, k) => a + scores[k] * W[k], 0));

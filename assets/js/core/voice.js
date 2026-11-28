@@ -31,6 +31,7 @@
   const clips = {
     async put(id, blob) { try { const d = await db(); await new Promise((res, rej) => { const tx = d.transaction("clips", "readwrite"); tx.objectStore("clips").put(blob, id); tx.oncomplete = res; tx.onerror = rej; }); return true; } catch (_) { return false; } },
     async get(id) { try { const d = await db(); return await new Promise((res) => { const r = d.transaction("clips").objectStore("clips").get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (_) { return null; } },
+    async remove(id) { try { const d = await db(); await new Promise((res, rej) => { const tx = d.transaction("clips", "readwrite"); tx.objectStore("clips").delete(id); tx.oncomplete = res; tx.onerror = rej; }); } catch (_) {} },
     async clear() { try { const d = await db(); await new Promise((res) => { const tx = d.transaction("clips", "readwrite"); tx.objectStore("clips").clear(); tx.oncomplete = res; }); } catch (_) {} },
   };
 
@@ -47,7 +48,10 @@
     if (!supported.rec || !s) return null;
     const chunks = [];
     let mr;
-    try { mr = new MediaRecorder(s); } catch (_) { return null; }
+    try {
+      const webm = "audio/webm;codecs=opus";
+      mr = MediaRecorder.isTypeSupported(webm) ? new MediaRecorder(s, { mimeType: webm }) : new MediaRecorder(s);
+    } catch (_) { return null; }
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise((res) => { mr.onstop = () => res(chunks.length ? new Blob(chunks, { type: mr.mimeType || "audio/webm" }) : null); });
     mr.start();
@@ -86,9 +90,10 @@
 
       if (!SR || recordOnly) {
         // no recogniser: record only (offline / unsupported) — caller asks for typing
-        const stopAll = async () => { cancelAnimationFrame(raf); an && an.disconnect(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true }); };
+        let stopped = false;
+        const stopAll = async () => { if (stopped) return; stopped = true; clearTimeout(timer); cancelAnimationFrame(raf); an && an.disconnect(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true }); };
         active = { stop: stopAll, abort: stopAll };
-        setTimeout(stopAll, Math.min(maxMs, 6000));
+        const timer = setTimeout(stopAll, Math.min(maxMs, 6000));
         return;
       }
 
@@ -156,7 +161,22 @@
       speechSynthesis.speak(u);
     });
   }
-  const hush = () => supported.tts && speechSynthesis.cancel();
+  let audio = null, stopAudio = null;
+  function play(src, rate = 1) {
+    hush();
+    return new Promise((resolve) => {
+      const player = new Audio(src);
+      audio = player; player.playbackRate = rate;
+      const done = (ok) => {
+        if (audio === player) { audio = null; stopAudio = null; }
+        player.onended = null; player.onerror = null; resolve(ok);
+      };
+      stopAudio = () => { player.pause(); done(true); };
+      player.onended = () => done(true); player.onerror = () => done(false);
+      player.play().catch(() => done(false));
+    });
+  }
+  const hush = () => { stopAudio?.(); if (supported.tts) speechSynthesis.cancel(); };
 
   /* ------------------------------------------------------------------------
      Chime (soft, two notes)
@@ -195,5 +215,5 @@
     return null;
   }
 
-  K.voice = { supported, listen, stop, abort, speak, hush, chime, clips, replay };
+  K.voice = { supported, listen, stop, abort, speak, hush, chime, clips, replay, play };
 })(window.KathAI = window.KathAI || {});

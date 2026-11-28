@@ -174,22 +174,27 @@
   $("#btnGoogleCancel").addEventListener("click", () => { googleRun++; method = null; show("start"); });
 
   /* --------------------------------------------------------------- shop */
-  $("#shopForm").addEventListener("submit", (e) => {
+  $("#shopForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
     const name = f.shopName.value.trim(), owner = f.ownerName.value.trim();
     $$(".lg-field", f).forEach((b) => b.classList.remove("is-bad"));
     if (!name || !owner) {
       fieldError("#shopErr", !name ? "Add your shop name. It appears on bills and reminders." : "Add the name KathAI should call you.");
-      (!name ? f.shopName : f.ownerName).closest(".lg-field").classList.add("is-bad");
+      (!name ? f.shopName : f.ownerName).closest(".lg-field, .wline")?.classList.add("is-bad");
       (!name ? f.shopName : f.ownerName).focus();
       return;
     }
     fieldError("#shopErr", "");
-    const s = A.saveShop({ name, owner, area: f.area.value, lang: f.lang.value });
-    finish(s, true);
+    const button = f.querySelector("button[type=submit]");
+    busy(button, true);
+    try {
+      const s = await A.saveShop({ name, owner, area: f.area.value, lang: f.lang.value });
+      if (s) finish(s, true);
+    } catch (error) { fieldError("#shopErr", error.message); }
+    finally { busy(button, false); }
   });
-  $$("#shopForm input[type=text]").forEach((i) => i.addEventListener("input", () => { i.closest(".lg-field").classList.remove("is-bad"); fieldError("#shopErr", ""); }));
+  $$("#shopForm input[type=text]").forEach((i) => i.addEventListener("input", () => { i.closest(".lg-field, .wline")?.classList.remove("is-bad"); fieldError("#shopErr", ""); }));
 
   /* --------------------------------------------------------------- flow */
   function afterSignIn(s) {
@@ -219,9 +224,9 @@
   addEventListener("online", hideAlert);
 
   /* ------------------------------------------------------------ start up */
-  $("#demoNote").hidden = A.mode !== "demo";
   (async () => {
-    const back = await A.finishRedirect().catch(() => null); // returning from Google (supabase mode)
+    const back = await A.finishRedirect().catch((error) => { alertBox(error.message); return null; });
+    $("#demoNote").hidden = A.mode !== "demo"; // returning from Google (supabase mode)
     const s = back || A.session();
     if (!s) return show("start", { focus: false });
     method = s.user.method;
