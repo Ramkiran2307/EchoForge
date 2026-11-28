@@ -30,11 +30,11 @@
       ]
     }
   ],
-  "buildCommand": "node backend/publish-static.js",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/voice/*.mjs": {
-      "maxDuration": 35
+    "api/**/*.ts": {
+      "maxDuration": 40
     }
   }
 }

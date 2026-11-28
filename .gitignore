@@ -1,6 +1,7 @@
 .vercel
 start.bat
 dist/
-.env
-.env.*
+node_modules/
+.env*
 !.env.example
+supabase/.temp/

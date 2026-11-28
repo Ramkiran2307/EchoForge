@@ -3,6 +3,7 @@ _unused-new-design
 server.js
 start.bat
 dist
-.env
-.env.*
-BACKEND_PROMPT_FOR_CODEX.md
+node_modules
+.env*
+api/voice/
+tests/
