@@ -13,7 +13,8 @@
   <link rel="stylesheet" href="assets/css/site.css" />
   <link rel="stylesheet" href="assets/css/counter.css" />
   <script src="assets/js/core/auth.js"></script>
-  <script>KathAI.auth.requireSession();</script>
+  <style>html.auth-pending body { visibility: hidden; }</style>
+  <script>KathAI.auth.hold();</script>
 </head>
 <body class="ct">
 
@@ -124,6 +125,7 @@
 
   <script src="assets/js/vendor-supabase.js"></script>
   <script src="assets/js/core/api.js"></script>
+  <script>KathAI.auth.guard();</script>
   <script src="assets/js/core/data.js"></script>
   <script src="assets/js/core/nlu.js"></script>
   <script src="assets/js/core/voice.js"></script>

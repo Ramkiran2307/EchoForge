@@ -64,7 +64,7 @@
     <a class="nav__cell" href="#passport">Passport</a>
     <a class="nav__cell" href="#day">A day</a>
     <a class="nav__cell nav__cell--login" href="login.html" data-cursor="Log in" data-auth-label>Log in</a>
-    <a class="nav__cta" href="counter.html" data-auth="counter" data-cursor="Open">Open Counter <svg width="16" height="16"><use href="#i-arrow"/></svg></a>
+    <a class="nav__cta" href="counter.html" data-auth="counter" data-cursor="Open"><span data-auth-in="Open Counter">Get started</span> <svg width="16" height="16"><use href="#i-arrow"/></svg></a>
   </header>
 
   <div class="page" id="top">
@@ -462,11 +462,13 @@
       <div class="cta__l">
         <span class="cta__coord" style="top:12px;right:14px">[0,246]</span>
         <span class="cta__coord" style="bottom:12px;right:14px">[831,0]</span>
-        <span class="label cta__k">Try it now</span>
+        <span class="label cta__k" data-auth-in="Your khata">Get started</span>
         <h2 class="h-xl" data-split>See what KathAI can do at your counter</h2>
         <div class="cta__actions">
-          <p class="body">Press the mic and say your first entry. No signup.</p>
-          <a class="bx bx--red bx--lg" href="counter.html" id="openApp" data-auth="counter" data-cursor="Open"><span>Open the Counter</span><i><svg width="18" height="18"><use href="#i-arrow"/></svg></i></a>
+          <p class="body" data-auth-out>Set up your shop in under a minute with your mobile number or Google.</p>
+          <p class="body" data-auth-only hidden>Logged in as <b data-auth-shop></b>. Your khata is ready.</p>
+          <a class="bx bx--red bx--lg" href="counter.html" id="openApp" data-auth="counter" data-cursor="Open"><span data-auth-in="Open your Counter">Create your khata</span><i><svg width="18" height="18"><use href="#i-arrow"/></svg></i></a>
+          <p class="cta__alt" data-auth-out>Already have an account? <a href="login.html?next=counter">Log in</a><span aria-hidden="true">·</span><a href="counter.html?demo">Try the demo first</a></p>
         </div>
       </div>
       <a class="cta__r" href="counter.html" data-auth="counter" data-cursor="Speak" aria-label="Open the Counter and speak your first entry">

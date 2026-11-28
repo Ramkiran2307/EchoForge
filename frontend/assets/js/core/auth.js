@@ -23,7 +23,24 @@
 
   /* Session shape (both modes):
      { user: { id, method: "phone"|"google", phone?, email?, name? }, shop: {name, owner, area, lang} | null, at } */
+  /* "Keep me logged in" unticked: the login only lasts until the browser is
+     closed. A cookie without an expiry date disappears when the browser
+     closes, and every tab shares it. */
+  const EPH_KEY = "kathai-ephemeral";
+  const alive = () => /(?:^|;\s*)kathai_alive=1/.test(document.cookie);
+  function setRemember(keep) {
+    write(EPH_KEY, keep ? null : true);
+    if (!keep) document.cookie = "kathai_alive=1; path=/; SameSite=Lax";
+  }
+  function ephemeralEnded() {
+    if (!read(EPH_KEY, false) || alive()) return false;
+    write(EPH_KEY, null); write(SESSION_KEY, null);
+    if (configured()) { realProfile = null; K.api.signOut().catch(() => {}); }
+    return true;
+  }
+
   function session() {
+    if (ephemeralEnded()) return null;
     if (configured()) return realProfile;
     const s = read(SESSION_KEY, null);
     if (!s || !s.user) return null;
@@ -47,8 +64,36 @@
       return sessionStorage.getItem(DEMO_KEY) === "1";
     } catch { return new URLSearchParams(location.search).has("demo"); }
   }
-  // Visiting the public Counter without a verified session opens demo mode.
-  function requireSession() { isDemo(); return session(); }
+  /* Counter guard, in two parts:
+     hold()  — in <head>: hide the page unless this is a demo visit or a
+               saved session is already in this browser (no flash).
+     guard() — after api.js loads: wait for the real session (Supabase or
+               demo store). Logged in → show the Counter. Not logged in →
+               /login, then straight back to the same section. */
+  function hold() {
+    if (isDemo()) return;
+    const s = !configured() && read(SESSION_KEY, null);
+    if (!(s && s.shop)) document.documentElement.classList.add("auth-pending");
+  }
+  function toLogin() {
+    const section = /^#[a-z]+$/.test(location.hash) ? location.hash : "";
+    location.replace("login.html?next=" + encodeURIComponent("counter" + section));
+  }
+  async function guard() {
+    const reveal = () => document.documentElement.classList.remove("auth-pending");
+    if (isDemo()) return reveal();
+    const safety = setTimeout(reveal, 6000);          // never leave a blank page if the network hangs
+    try { await K.api?.init?.(); } catch {}
+    let s = null;
+    if (configured() && !ephemeralEnded()) {
+      const { data } = await (await K.api.authClient()).auth.getSession();
+      s = data.session ? await fromSupabase(data.session.user).catch(() => null) : null;
+    } else s = session();
+    clearTimeout(safety);
+    if (s && s.shop) return reveal();
+    toLogin();                                        // no account, or the shop is not set up yet
+  }
+  const requireSession = () => { hold(); return session(); };   // kept for older callers
 
   /* ------------------------------------------------------------- demo mode */
   const demo = {
@@ -69,7 +114,7 @@
       return setSession({ id: "google:demo", method: "google", email: "demo.shop@gmail.com", name: "Demo shopkeeper" });
     },
     async finishRedirect() { return null; },
-    async signOut() { write(SESSION_KEY, null); try { sessionStorage.removeItem(DEMO_KEY); } catch {} },
+    async signOut() { write(SESSION_KEY, null); write(EPH_KEY, null); try { sessionStorage.removeItem(DEMO_KEY); } catch {} },
   };
 
   /* --------------------------------------------------------- supabase mode */
@@ -148,13 +193,21 @@
     root.querySelectorAll("[data-auth-label]").forEach((el) => {
       if (s && s.shop) { el.textContent = s.shop.name; el.title = "Logged in · open your khata"; el.href = "counter.html"; }
     });
+    const inside = Boolean(s && s.shop);
+    root.querySelectorAll("[data-auth-in]").forEach((el) => {          // wording for a logged-in shop
+      if (!el.dataset.authOutText) el.dataset.authOutText = el.textContent;
+      el.textContent = inside ? el.dataset.authIn : el.dataset.authOutText;
+    });
+    root.querySelectorAll("[data-auth-out]").forEach((el) => (el.hidden = inside));   // only for visitors
+    root.querySelectorAll("[data-auth-only]").forEach((el) => (el.hidden = !inside)); // only when logged in
+    root.querySelectorAll("[data-auth-shop]").forEach((el) => (el.textContent = inside ? s.shop.name : ""));
     return s;
   }
 
   K.auth = {
     get mode() { return configured() ? "supabase" : "demo"; },
     get DEMO_CODE() { return configured() ? null : DEMO_CODE; },
-    session, saveShop, validPhone, maskPhone, prettyPhone, requireSession, isDemo, wireLinks,
+    session, saveShop, validPhone, maskPhone, prettyPhone, requireSession, isDemo, wireLinks, hold, guard, setRemember,
     sendOtp: async (p) => (await implementation()).sendOtp(p),
     verifyOtp: async (p, c) => (await implementation()).verifyOtp(p, c),
     google: async (next) => (await implementation()).google(next),

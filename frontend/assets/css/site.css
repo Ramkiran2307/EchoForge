@@ -884,3 +884,10 @@ html.has-hand input, html.has-hand textarea { cursor: text !important; }
 
 /* Log in cell in the nav: bold, ink, easy to find */
 .nav__cell--login { color: var(--ink); font-weight: 600; }
+
+/* Final call to action: one primary step, quiet alternatives under it */
+.cta__alt { margin: -8px 0 0; font-size: 15px; color: rgba(242, 239, 232, 0.66); display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.cta__alt a { color: var(--cream); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cta__alt a:hover { color: var(--sindoor); }
+.cta__alt [aria-hidden] { opacity: 0.4; }
+.cta__alt[hidden], [data-auth-out][hidden], [data-auth-only][hidden] { display: none; }

@@ -41,32 +41,18 @@
   let user = null, shop = null;
   let attempts = 0, resendTimer = 0, googleRun = 0;
 
-  /* ------------------------------------------------------------- ledger */
-  function ledgerFor(name) {
-    const cur = ORDER.indexOf(STEP_OF[name]);
-    const v = { sign: "", verify: "", shop: "", counter: "" };
-    if (method === "phone" && phone) v.sign = A.prettyPhone(phone);
-    if (method === "google" && cur > 0) v.sign = (user && user.email) || "Google account";
-    if (cur >= 2) v.verify = method === "google" ? "Not needed with Google" : "Code matched";
-    if (shop) v.shop = shop.name + (shop.area ? ", " + shop.area : "");
-    if (cur >= 3) v.counter = "Opening now";
-    return { cur, v };
-  }
+  /* -------------------------------------------------------------- ledger */
+  /* The left page is a real day of the khata. When a shop is set up, its
+     own first line is written at the bottom, in the munim's red ink. */
   function renderLedger(root, name, animate) {
-    const { cur, v } = ledgerFor(name);
-    $$("li[data-step]", root).forEach((li) => {
-      const i = ORDER.indexOf(li.dataset.step);
-      li.classList.toggle("is-done", i < cur || (i === 3 && cur === 3));
-      li.classList.toggle("is-now", i === cur && i !== 3);
-      li.classList.toggle("is-skip", li.dataset.step === "verify" && method === "google" && cur >= 2);
-      const val = li.querySelector("[data-v]");
-      if (!val) return;
-      const text = v[li.dataset.step] || " ";
-      if (val.textContent !== text) {
-        val.textContent = text;
-        if (animate && text.trim()) { val.classList.remove("is-writing"); void val.offsetWidth; val.classList.add("is-writing"); }
-      }
-    });
+    const line = root && root.querySelector && root.querySelector(".led__new");
+    if (!line) return;
+    const show = Boolean(shop) && (name === "done" || name === "signed");
+    const text = show ? `Naya khata khula · ${shop.name}${shop.area ? ", " + shop.area : ""}` : "";
+    line.hidden = !show;
+    if (line.textContent === text) return;
+    line.textContent = text;
+    if (animate && text) { line.classList.remove("is-writing"); void line.offsetWidth; line.classList.add("is-writing"); }
   }
 
   /* ------------------------------------------------------------ screens */
@@ -228,7 +214,7 @@
     if (d.length !== 10) { nudge(phoneField); return fieldError("#phoneErr", "Enter all 10 digits of your mobile number.", phoneField); }
     if (!A.validPhone(d)) { nudge(phoneField); return fieldError("#phoneErr", "Indian mobile numbers start with 6, 7, 8 or 9.", phoneField); }
     const btn = $("#btnSend");
-    busy(btn, true, "Sending code…");
+    busy(btn, true, "Sending OTP…");
     try {
       await A.sendOtp(d);
       phone = d; method = "phone"; attempts = 0;
@@ -262,8 +248,9 @@
     if (code.length !== 6) return fieldError("#otpErr", "Enter all 6 digits from the SMS.", otpBox);
     if (attempts >= 5) return fieldError("#otpErr", "Too many wrong codes. Ask for a new code below.", otpBox);
     const btn = $("#btnVerify");
-    busy(btn, true, "Checking…");
+    busy(btn, true, "Verifying…");
     try {
+      A.setRemember($("#keep").checked);
       const s = await A.verifyOtp(phone, code);
       stopResend();
       afterSignIn(s);
@@ -281,7 +268,7 @@
     const tick = () => {
       $("#resendSec").textContent = `0:${String(left).padStart(2, "0")}`;
       $("#resendWait").hidden = left <= 0;
-      $("#btnResend").hidden = left > 0;
+      $("#resendNow").hidden = left > 0;
       if (left-- <= 0) stopResend();
     };
     tick();
@@ -293,14 +280,17 @@
     btn.disabled = true; btn.textContent = "Sending…";
     try { await A.sendOtp(phone); attempts = 0; setOtp(""); fieldError("#otpErr", "", otpBox); startResend(); otpIn.focus(); }
     catch (err) { fieldError("#otpErr", err.message, otpBox); }
-    finally { btn.disabled = false; btn.textContent = "Send a new code"; }
+    finally { btn.disabled = false; btn.textContent = "Resend OTP"; }
   });
-  $("#btnChange").addEventListener("click", () => { stopResend(); method = null; phone = ""; go("start"); setTimeout(() => phoneIn.select(), 0); });
+  const editNumber = () => { stopResend(); method = null; phone = ""; go("start"); setTimeout(() => phoneIn.select(), 0); };
+  $("#btnChange").addEventListener("click", editNumber);
+  $("#btnBack").addEventListener("click", editNumber);
 
   /* ------------------------------------------------------------- google */
   $("#btnGoogle").addEventListener("click", async () => {
     const run = ++googleRun;
     method = "google";
+    A.setRemember($("#keep").checked);
     go("google");
     try {
       const s = await A.google(nextHref.replace(".html", ""));

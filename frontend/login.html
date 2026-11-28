@@ -51,72 +51,64 @@
         <div class="board cloth" aria-hidden="true"></div>
         <section class="paper paper--right" id="rightPage" aria-label="Sign in">
 
-          <!-- mobile only: the ledger in one line -->
-          <ol class="mini" aria-hidden="true">
-            <li data-step="sign"><i></i>Sign in</li>
-            <li data-step="verify"><i></i>Verify</li>
-            <li data-step="shop"><i></i>Your shop</li>
-            <li data-step="counter"><i></i>Counter</li>
-          </ol>
-
           <div class="lg-alert" id="alert" role="alert" hidden></div>
 
           <!-- 1 · choose a way in -->
           <div class="screen" data-screen="start">
-            <p class="screen__k">Step 1 of 3</p>
-            <h1 class="screen__h">Open your khata</h1>
-            <p class="screen__sub">Log in or create an account. Same steps for both.</p>
+            <h1 class="screen__h">Log in or sign up</h1>
+            <p class="screen__sub">Use your mobile number. We'll send you a 6-digit OTP.</p>
+
+            <form class="wform" id="phoneForm" novalidate>
+              <label class="wlabel" for="phone">Mobile number</label>
+              <div class="wline wline--phone" id="phoneField">
+                <span class="wline__pre" aria-label="India, plus 91"><b>IN</b>+91</span>
+                <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="11" aria-describedby="phoneErr" required />
+              </div>
+              <p class="werr" id="phoneErr" hidden></p>
+              <label class="keep"><input type="checkbox" id="keep" checked /><span>Keep me logged in on this device</span></label>
+              <button class="bx bx--red lg-btn" id="btnSend" type="submit"><span>Get OTP</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+            </form>
+
+            <div class="or"><span>or</span></div>
 
             <button class="bx lg-btn lg-google" id="btnGoogle" type="button">
               <span><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</span>
               <i><svg width="14" height="14"><use href="#i-arrow"/></svg></i>
             </button>
 
-            <div class="or"><span>or with your mobile number</span></div>
-
-            <form class="wform" id="phoneForm" novalidate>
-              <label class="wlabel" for="phone">Mobile number</label>
-              <div class="wline" id="phoneField">
-                <span class="wline__pre">+91</span>
-                <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="11" aria-describedby="phoneErr" required />
-              </div>
-              <p class="werr" id="phoneErr" hidden></p>
-              <button class="bx bx--red lg-btn" id="btnSend" type="submit"><span>Send code</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
-              <p class="whelp">We send a 6-digit code by SMS.</p>
-            </form>
+            <p class="fine">New to KathAI? Your account is created when you verify your number. By continuing, you agree to KathAI's Terms of Service and Privacy Policy.</p>
           </div>
 
           <!-- 1b · waiting for Google -->
           <div class="screen" data-screen="google" hidden>
-            <p class="screen__k">Step 1 of 3</p>
-            <h1 class="screen__h">Waiting for Google</h1>
-            <p class="screen__sub">Choose the Google account for your shop. You come back here on your own.</p>
+            <h1 class="screen__h">Continue with Google</h1>
+            <p class="screen__sub">Pick the Google account for your shop in the window that opens. You'll come back here automatically.</p>
             <div class="pen" aria-hidden="true"><svg viewBox="0 0 300 40"><path d="M4 28c18-14 30-14 38 0s20 14 32 0 22-14 34 0 22 14 34 0 22-14 34 0 22 14 34 0 22-14 34 0 18 10 52-6"/></svg></div>
             <button class="wlink" id="btnGoogleCancel" type="button"><svg width="14" height="14"><use href="#i-larr"/></svg>Use another way</button>
           </div>
 
           <!-- 2 · OTP -->
           <div class="screen" data-screen="otp" hidden>
-            <p class="screen__k">Step 2 of 3</p>
-            <h1 class="screen__h">Enter the code</h1>
-            <p class="screen__sub">Sent by SMS to <b id="otpTo">+91</b> · <button class="winline" id="btnChange" type="button">Change</button></p>
+            <button class="wlink wlink--back" id="btnBack" type="button"><svg width="14" height="14"><use href="#i-larr"/></svg>Back</button>
+            <h1 class="screen__h">Verify your number</h1>
+            <p class="screen__sub">Enter the 6-digit OTP sent to <b id="otpTo">+91</b> <button class="winline" id="btnChange" type="button">Edit</button></p>
             <form class="wform" id="otpForm" novalidate>
-              <label class="wlabel" for="otp">6-digit code</label>
+              <label class="wlabel" for="otp">OTP</label>
               <div class="otp" id="otpBox">
                 <input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="otpErr" required />
                 <div class="otp__cells" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
               </div>
               <p class="werr" id="otpErr" hidden></p>
-              <button class="bx bx--red lg-btn" id="btnVerify" type="submit"><span>Verify</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
-              <p class="whelp"><span id="resendWait">New code in <b id="resendSec">0:30</b></span><button class="winline" id="btnResend" type="button" hidden>Send a new code</button></p>
+              <button class="bx bx--red lg-btn" id="btnVerify" type="submit"><span>Verify and continue</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+              <p class="whelp"><span id="resendWait">Didn't get it? Resend OTP in <b id="resendSec">0:30</b></span><span id="resendNow" hidden>Didn't get it? <button class="winline" id="btnResend" type="button">Resend OTP</button></span></p>
             </form>
           </div>
 
           <!-- 3 · shop (first time only) -->
           <div class="screen" data-screen="shop" hidden>
-            <p class="screen__k">Step 3 of 3</p>
-            <h1 class="screen__h">Name your khata</h1>
-            <p class="screen__sub">Only the first time. You can change it later in Settings.</p>
+            <p class="screen__k">One last step</p>
+            <h1 class="screen__h">Set up your shop</h1>
+            <p class="screen__sub">Your shop name appears on bills and WhatsApp reminders. You can change it later in Settings.</p>
             <form class="wform" id="shopForm" novalidate>
               <label class="wlabel" for="shopName">Shop name</label>
               <div class="wline"><input id="shopName" name="shopName" type="text" autocomplete="organization" placeholder="Gupta General Store" maxlength="60" required /></div>
@@ -131,7 +123,7 @@
                 <label><input type="radio" name="lang" value="en-IN" /><span>English</span></label>
               </fieldset>
               <p class="werr" id="shopErr" hidden></p>
-              <button class="bx bx--red lg-btn" type="submit"><span>Open my khata</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+              <button class="bx bx--red lg-btn" type="submit"><span>Continue to my Counter</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
             </form>
           </div>
 
@@ -165,7 +157,7 @@
           </div>
 
           <aside class="slip" id="demoNote" hidden>
-            <b>Demo</b> No SMS is sent yet. Any mobile number works with code <span>123456</span>
+            <b>Demo mode</b> No SMS yet. Use OTP <span>123456</span>
           </aside>
           <span class="folio" aria-hidden="true">2</span>
         </section>
@@ -187,20 +179,19 @@
           </div>
 
           <div class="cover__back cloth">
-            <section class="paper paper--left" aria-label="Your progress">
+            <section class="paper paper--left" aria-label="A sample day in the khata" id="ledger">
               <p class="led__top deva">शुभ लाभ</p>
-              <div class="led__meta"><span class="hw">Khata no. 0001</span><span class="hw" id="ledDate">28 Nov 2026</span></div>
-              <h2 class="led__h hw">Naya khata</h2>
-              <ol class="led" id="ledger">
-                <li data-step="sign"><em class="hw">1</em><div><span class="led__k">Sign in</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
-                <li data-step="verify"><em class="hw">2</em><div><span class="led__k">Verify number</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
-                <li data-step="shop"><em class="hw">3</em><div><span class="led__k">Your shop</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
-                <li data-step="counter"><em class="hw">4</em><div><span class="led__k">Open the Counter</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
+              <div class="led__meta"><span class="hw">Roz ka hisaab</span><span class="hw" id="ledDate">28 Nov 2026</span></div>
+              <ol class="day">
+                <li><em class="hw">9:10</em><span class="day__d hw">Sharma ji · 2 kg atta, 1 Fortune</span><span class="day__a hw is-red">255<small>udhaar</small></span></li>
+                <li><em class="hw">9:45</em><span class="day__d hw">Nakad · 5 Amul doodh, 3 Parle-G</span><span class="day__a hw">165<small>nakad</small></span></li>
+                <li><em class="hw">10:20</em><span class="day__d hw">Ramesh ji ne diye</span><span class="day__a hw">300<small>jama</small></span></li>
+                <li><em class="hw">11:05</em><span class="day__d hw">Parle-G 5 carton aaye, 48 ka</span><span class="day__a hw">+240<small>pc</small></span></li>
+                <li><em class="hw">12:30</em><span class="day__d hw">Verma ji ko yaad dilaya · call</span><span class="day__a hw is-red">2,300<small>baaki</small></span></li>
               </ol>
-              <ul class="led__foot">
-                <li>We never see your Google password</li>
-                <li>Your khata belongs to your shop</li>
-              </ul>
+              <div class="day__total"><span class="hw">Aaj ki bikri</span><span class="hw">₹7,840</span></div>
+              <p class="led__new hw" hidden></p>
+              <p class="led__note">Every line here was spoken at the counter. KathAI wrote it.</p>
               <span class="folio folio--l" aria-hidden="true">1</span>
             </section>
           </div>
@@ -211,7 +202,6 @@
       </div>
     </div>
 
-    <p class="lg-legal">By continuing you agree to KathAI's Terms and Privacy Policy. Your number is used only to log you in.</p>
     <button class="skip" id="skip" type="button">Skip</button>
   </main>
 
