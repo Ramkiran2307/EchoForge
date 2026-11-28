@@ -308,16 +308,22 @@
   }
 
   /** Morning plan + evening summary, as speakable sentences. */
-  function morningPlan(state, now = Date.now()) {
+  function morningPlan(state, now = Date.now(), english = false) {
     const calls = callList(state, now).filter((r) => r.ok);
     const low = state.items.map((it) => ({ it, s: itemStats(state, it.id, now) })).filter((x) => x.s.low).sort((a, b) => a.s.daysLeft - b.s.daysLeft);
     const parts = [];
+    if (english) {
+      parts.push(calls.length ? `Today, call ${calls.length} ${calls.length === 1 ? "customer" : "customers"}` : "No calls needed today");
+      if (low.length) parts.push(`and ${low.slice(0, 2).map((x) => { const d = Math.max(0, Math.floor(x.s.daysLeft)); return `${x.it.name.replace(/ \d.*$/, "")} has ${d} ${d === 1 ? "day" : "days"} of stock left`; }).join(", ")}`);
+      return { text: parts.join(", ") + ".", calls, low };
+    }
     parts.push(calls.length ? `Aaj ${calls.length} ${calls.length === 1 ? "vyakti" : "logon"} ko call karni hai` : "Aaj kisi ko call nahi karni");
     if (low.length) parts.push(`aur ${low.slice(0, 2).map((x) => `${x.it.name.replace(/ \d.*$/, "")} ${Math.max(0, Math.floor(x.s.daysLeft))} din ka bacha hai`).join(", ")}`);
     return { text: parts.join(", ") + ".", calls, low };
   }
-  function eveningSummary(state, now = Date.now()) {
+  function eveningSummary(state, now = Date.now(), english = false) {
     const t = today(state, now);
+    if (english) return { text: `Today's sales were ${money(t.sales)}. ${money(t.udhaar)} given on credit, ${money(t.collected)} collected. Total due ${money(outstanding(state))}.`, t };
     return { text: `Aaj ${money(t.sales)} ki bikri hui. ${money(t.udhaar)} udhaar gaya, ${money(t.collected)} wapas aaya. Kul baaki ${money(outstanding(state))}.`, t };
   }
 

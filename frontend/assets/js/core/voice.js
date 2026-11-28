@@ -150,7 +150,7 @@
     return new Promise((res) => {
       if (!supported.tts || opts.mute) return res();
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(String(text).replace(/₹/g, "rupaye ").replace(/(\d),(\d)/g, "$1$2"));
+      const u = new SpeechSynthesisUtterance(String(text).replace(/₹/g, opts.english ? "rupees " : "rupaye ").replace(/(\d),(\d)/g, "$1$2"));
       const v = pickVoice(text);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-IN";
       u.rate = opts.rate || 0.95;

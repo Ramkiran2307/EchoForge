@@ -54,7 +54,7 @@ type OutboxRow = { customer_id: string; created_at: string; kind: string; body: 
 type StateRow = { shop: ShopRow; items: ItemRow[]; customers: CustomerRow[]; ledger: EntryRow[]; calls: CallRow[]; outbox: OutboxRow[] };
 
 export const defaults: Settings = {
-  lang: "en-IN", tts: true, rate: 0.95, sound: true, silenceMs: 3000, callStart: 8, callEnd: 19, maxCallsPerWeek: 2, demoAnyHour: false,
+  lang: "en-IN", reply: "hinglish", tts: true, rate: 0.95, sound: true, silenceMs: 3000, callStart: 8, callEnd: 19, maxCallsPerWeek: 2, demoAnyHour: false,
 };
 const mapItem = (row: ItemRow): Item => ({
   id: row.id, slug: row.slug, name: row.name, unit: row.unit, sell: Number(row.sell_price), buy: Number(row.buy_price), stock: Number(row.stock),
