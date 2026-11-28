@@ -24,7 +24,7 @@ Set the values in .env.local for a connected shop. For a deployment, set the sam
 | SARVAM_API_KEY | Server-only key for transcription and speech synthesis |
 | NVIDIA_API_KEY | Server-only key for the configured Nemotron endpoint |
 | NVIDIA_BASE_URL | OpenAI-compatible endpoint. Defaults to https://integrate.api.nvidia.com/v1 |
-| LLM_MODEL | Defaults to nvidia/nemotron-3-nano-30b-a3b |
+| LLM_MODEL | Defaults to nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA retired nemotron-3-nano-30b-a3b on the hosted API) |
 | TTS_MODEL, TTS_SPEAKER | Defaults to bulbul:v3 and priya. When changing model, select a speaker available for that model |
 | APP_TIMEZONE | Defaults to Asia/Kolkata for reports and collection call hours |
 
@@ -91,7 +91,7 @@ Vercel retired Node 20 for new deployments, so this project targets Node 24. NVI
 Live Supabase sign-in and Storage, Nemotron reliability, Bulbul's pronunciation of Latin-script Hinglish, and the stop-to-confirmation latency targets require configured services and a preview test.
 
 - [Vercel Node.js 20 deprecation](https://vercel.com/changelog/node-js-20-is-being-deprecated)
-- [NVIDIA Nemotron model availability](https://build.nvidia.com/nvidia/nemotron-3-nano-30b-a3b)
+- [NVIDIA Nemotron model availability](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b)
 - [Sarvam transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
 - [Sarvam speech synthesis](https://docs.sarvam.ai/api-reference/text-to-speech/convert)
 - [Supabase OTP](https://supabase.com/docs/reference/javascript/auth-signinwithotp)

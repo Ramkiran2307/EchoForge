@@ -50,7 +50,7 @@ export async function extractCommand(text: string, state: Pick<State, "customers
   let validationIssue = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     const params = {
-      model: process.env.LLM_MODEL || "nvidia/nemotron-3-nano-30b-a3b",
+      model: process.env.LLM_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b",
       temperature: 0.2, max_tokens: 400, chat_template_kwargs: { enable_thinking: false },
       messages: [
         { role: "system" as const, content: PROMPT },
