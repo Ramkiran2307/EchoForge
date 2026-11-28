@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Log in | KathAI</title>
+  <meta name="description" content="Open your KathAI khata with Google or your mobile number." />
+  <meta name="theme-color" content="#f2efe8" />
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Geist+Mono:wght@500&family=Kalam:wght@400;700&family=Mukta:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/site.css" />
+  <link rel="stylesheet" href="assets/css/login.css" />
+</head>
+<body class="lg-body is-intro">
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-larr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M20 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="mark" viewBox="0 0 40 40">
+        <rect x=".5" y=".5" width="39" height="39" fill="none" stroke="#282828"/>
+        <path d="M8 11h17a4 4 0 0 1 4 4v15H12a4 4 0 0 1-4-4z" fill="none" stroke="#282828" stroke-width="1.6"/>
+        <path d="M12 11v19" stroke="#282828" stroke-width="1"/>
+        <rect x="15.5" y="18" width="2.2" height="6" fill="#e03c1f"/><rect x="19.4" y="15" width="2.2" height="12" fill="#e03c1f"/><rect x="23.3" y="17" width="2.2" height="8" fill="#e03c1f"/>
+        <rect x="29" y="6" width="5" height="5" fill="#e03c1f"/>
+      </symbol>
+      <!-- ink texture for the rubber stamp -->
+      <filter id="inkNoise" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.35" result="m"/>
+        <feComposite in="SourceGraphic" in2="m" operator="in"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <header class="lg-top">
+    <a class="brand" href="index.html" aria-label="KathAI home"><svg class="brand__mark"><use href="#mark"/></svg><span class="brand__word">Kath<b>AI</b></span></a>
+    <nav class="lg-top__links">
+      <a href="counter.html?demo">Try the demo</a>
+      <a href="index.html"><svg width="14" height="14"><use href="#i-larr"/></svg>Back to website</a>
+    </nav>
+  </header>
+
+  <main class="desk" id="desk">
+    <div class="book is-closed" id="book">
+      <div class="book__right">
+
+        <!-- the board and the page stack under the cover -->
+        <div class="board cloth" aria-hidden="true"></div>
+        <section class="paper paper--right" id="rightPage" aria-label="Sign in">
+
+          <!-- mobile only: the ledger in one line -->
+          <ol class="mini" aria-hidden="true">
+            <li data-step="sign"><i></i>Sign in</li>
+            <li data-step="verify"><i></i>Verify</li>
+            <li data-step="shop"><i></i>Your shop</li>
+            <li data-step="counter"><i></i>Counter</li>
+          </ol>
+
+          <div class="lg-alert" id="alert" role="alert" hidden></div>
+
+          <!-- 1 · choose a way in -->
+          <div class="screen" data-screen="start">
+            <p class="screen__k">Step 1 of 3</p>
+            <h1 class="screen__h">Open your khata</h1>
+            <p class="screen__sub">Log in or create an account. Same steps for both.</p>
+
+            <button class="bx lg-btn lg-google" id="btnGoogle" type="button">
+              <span><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</span>
+              <i><svg width="14" height="14"><use href="#i-arrow"/></svg></i>
+            </button>
+
+            <div class="or"><span>or with your mobile number</span></div>
+
+            <form class="wform" id="phoneForm" novalidate>
+              <label class="wlabel" for="phone">Mobile number</label>
+              <div class="wline" id="phoneField">
+                <span class="wline__pre">+91</span>
+                <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210" maxlength="11" aria-describedby="phoneErr" required />
+              </div>
+              <p class="werr" id="phoneErr" hidden></p>
+              <button class="bx bx--red lg-btn" id="btnSend" type="submit"><span>Send code</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+              <p class="whelp">We send a 6-digit code by SMS.</p>
+            </form>
+          </div>
+
+          <!-- 1b · waiting for Google -->
+          <div class="screen" data-screen="google" hidden>
+            <p class="screen__k">Step 1 of 3</p>
+            <h1 class="screen__h">Waiting for Google</h1>
+            <p class="screen__sub">Choose the Google account for your shop. You come back here on your own.</p>
+            <div class="pen" aria-hidden="true"><svg viewBox="0 0 300 40"><path d="M4 28c18-14 30-14 38 0s20 14 32 0 22-14 34 0 22 14 34 0 22-14 34 0 22 14 34 0 22-14 34 0 18 10 52-6"/></svg></div>
+            <button class="wlink" id="btnGoogleCancel" type="button"><svg width="14" height="14"><use href="#i-larr"/></svg>Use another way</button>
+          </div>
+
+          <!-- 2 · OTP -->
+          <div class="screen" data-screen="otp" hidden>
+            <p class="screen__k">Step 2 of 3</p>
+            <h1 class="screen__h">Enter the code</h1>
+            <p class="screen__sub">Sent by SMS to <b id="otpTo">+91</b> · <button class="winline" id="btnChange" type="button">Change</button></p>
+            <form class="wform" id="otpForm" novalidate>
+              <label class="wlabel" for="otp">6-digit code</label>
+              <div class="otp" id="otpBox">
+                <input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="otpErr" required />
+                <div class="otp__cells" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+              <p class="werr" id="otpErr" hidden></p>
+              <button class="bx bx--red lg-btn" id="btnVerify" type="submit"><span>Verify</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+              <p class="whelp"><span id="resendWait">New code in <b id="resendSec">0:30</b></span><button class="winline" id="btnResend" type="button" hidden>Send a new code</button></p>
+            </form>
+          </div>
+
+          <!-- 3 · shop (first time only) -->
+          <div class="screen" data-screen="shop" hidden>
+            <p class="screen__k">Step 3 of 3</p>
+            <h1 class="screen__h">Name your khata</h1>
+            <p class="screen__sub">Only the first time. You can change it later in Settings.</p>
+            <form class="wform" id="shopForm" novalidate>
+              <label class="wlabel" for="shopName">Shop name</label>
+              <div class="wline"><input id="shopName" name="shopName" type="text" autocomplete="organization" placeholder="Gupta General Store" maxlength="60" required /></div>
+              <label class="wlabel" for="ownerName">What should KathAI call you</label>
+              <div class="wline"><input id="ownerName" name="ownerName" type="text" autocomplete="name" placeholder="Gupta ji" maxlength="60" required /></div>
+              <label class="wlabel" for="area">Area or market <small>optional</small></label>
+              <div class="wline"><input id="area" name="area" type="text" autocomplete="address-level3" placeholder="Gali 4, Lajpat Nagar" maxlength="60" /></div>
+              <fieldset class="langs">
+                <legend class="wlabel">KathAI speaks to you in</legend>
+                <label><input type="radio" name="lang" value="hinglish" checked /><span>Hinglish</span></label>
+                <label><input type="radio" name="lang" value="hi-IN" /><span>हिंदी</span></label>
+                <label><input type="radio" name="lang" value="en-IN" /><span>English</span></label>
+              </fieldset>
+              <p class="werr" id="shopErr" hidden></p>
+              <button class="bx bx--red lg-btn" type="submit"><span>Open my khata</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
+            </form>
+          </div>
+
+          <!-- done: the stamp -->
+          <div class="screen screen--done" data-screen="done" hidden>
+            <div class="stamp" id="stamp" aria-hidden="true">
+              <svg viewBox="0 0 260 120" width="260" height="120">
+                <g filter="url(#inkNoise)" fill="none" stroke="#c8321a">
+                  <rect x="6" y="6" width="248" height="108" rx="10" stroke-width="5"/>
+                  <rect x="15" y="15" width="230" height="90" rx="6" stroke-width="1.6"/>
+                  <text x="130" y="60" text-anchor="middle" fill="#c8321a" stroke="none" font-family="Inter Tight, sans-serif" font-weight="700" font-size="34" letter-spacing="1">KHATA KHULA</text>
+                  <text x="130" y="88" text-anchor="middle" fill="#c8321a" stroke="none" font-family="Geist Mono, monospace" font-size="13" letter-spacing="2" id="stampDate">28 · 11 · 2026</text>
+                </g>
+              </svg>
+            </div>
+            <h1 class="screen__h" id="doneTitle">All set</h1>
+            <p class="screen__sub" id="doneSub">Opening your Counter…</p>
+            <a class="bx bx--red lg-btn" id="btnOpen" href="counter.html"><span>Open the Counter now</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a>
+          </div>
+
+          <!-- already signed in -->
+          <div class="screen" data-screen="signed" hidden>
+            <p class="screen__k">Logged in</p>
+            <h1 class="screen__h">Your khata is open</h1>
+            <div class="acct">
+              <span class="acct__av" id="acctAv">K</span>
+              <span class="acct__t"><b id="acctShop">Your shop</b><small id="acctId"></small></span>
+            </div>
+            <a class="bx bx--red lg-btn" id="btnContinue" href="counter.html"><span>Continue to the Counter</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a>
+            <button class="wlink" id="btnSwitch" type="button">Log out and use another account</button>
+          </div>
+
+          <aside class="slip" id="demoNote" hidden>
+            <b>Demo</b> No SMS is sent yet. Any mobile number works with code <span>123456</span>
+          </aside>
+          <span class="folio" aria-hidden="true">2</span>
+        </section>
+
+        <!-- the cover: front is the cloth, back is the ledger page -->
+        <div class="cover" id="cover">
+          <div class="cover__front cloth" aria-hidden="true">
+            <span class="cover__spine"></span>
+            <span class="cover__corner cover__corner--t"></span><span class="cover__corner cover__corner--b"></span>
+            <div class="cover__frame">
+              <span class="foil foil--deva">शुभ लाभ</span>
+              <span class="foil foil--rule"></span>
+              <span class="foil foil--word">KathAI</span>
+              <span class="foil foil--sub">Khata bahi</span>
+              <span class="foil foil--rule"></span>
+              <span class="foil foil--year" id="coverYear">2026</span>
+            </div>
+            <span class="cover__strap" id="strap"></span>
+          </div>
+
+          <div class="cover__back cloth">
+            <section class="paper paper--left" aria-label="Your progress">
+              <p class="led__top deva">शुभ लाभ</p>
+              <div class="led__meta"><span class="hw">Khata no. 0001</span><span class="hw" id="ledDate">28 Nov 2026</span></div>
+              <h2 class="led__h hw">Naya khata</h2>
+              <ol class="led" id="ledger">
+                <li data-step="sign"><em class="hw">1</em><div><span class="led__k">Sign in</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
+                <li data-step="verify"><em class="hw">2</em><div><span class="led__k">Verify number</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
+                <li data-step="shop"><em class="hw">3</em><div><span class="led__k">Your shop</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
+                <li data-step="counter"><em class="hw">4</em><div><span class="led__k">Open the Counter</span><span class="led__v hw" data-v>&nbsp;</span></div><svg class="tick" viewBox="0 0 28 20"><path d="M2 11l7 7L26 2"/></svg></li>
+              </ol>
+              <ul class="led__foot">
+                <li>We never see your Google password</li>
+                <li>Your khata belongs to your shop</li>
+              </ul>
+              <span class="folio folio--l" aria-hidden="true">1</span>
+            </section>
+          </div>
+        </div>
+
+        <!-- page turns happen in their own layer, above everything -->
+        <div class="turns" id="turns" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <p class="lg-legal">By continuing you agree to KathAI's Terms and Privacy Policy. Your number is used only to log you in.</p>
+    <button class="skip" id="skip" type="button">Skip</button>
+  </main>
+
+  <script src="assets/js/vendor-supabase.js"></script>
+  <script src="assets/js/core/api.js"></script>
+  <script src="assets/js/core/auth.js"></script>
+  <script src="assets/js/login.js"></script>
+  <script src="assets/js/pixel.js"></script>
+</body>
+</html>

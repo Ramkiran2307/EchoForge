@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KathAI | An AI munim that works at your counter</title>
+  <meta name="description" content="KathAI is a voice-first khata for India's kirana shops. Speak to record udhaar, bills, stock and prices. An AI calls customers to collect dues, and your records become a Lending Passport banks can trust." />
+  <meta name="theme-color" content="#f2efe8" />
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&family=Kalam:wght@400&family=Mukta:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/site.css" />
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="is-loading">
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 1 0-8 0v5a4 4 0 0 0 4 4Zm7-4a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.92V20H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.08A7 7 0 0 0 19 11Z"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-larr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M20 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></symbol>
+      <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M17.5 14.4c-.3-.15-1.75-.86-2-.96-.28-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07a8.1 8.1 0 0 1-2.4-1.48 9 9 0 0 1-1.65-2.06c-.17-.3 0-.46.13-.6.13-.14.3-.35.44-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.6-.92-2.2-.24-.58-.48-.5-.67-.5h-.57a1.1 1.1 0 0 0-.8.37 3.35 3.35 0 0 0-1.04 2.48c0 1.47 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.48.71.31 1.27.5 1.7.63.71.23 1.36.2 1.88.12.57-.09 1.75-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35ZM12.05 21.5a9.43 9.43 0 0 1-4.8-1.32l-.35-.2-3.57.93.96-3.48-.23-.36a9.45 9.45 0 1 1 8 4.43Zm8.03-17.5A11.33 11.33 0 0 0 2.24 17.67L.64 23.5l5.96-1.56a11.3 11.3 0 0 0 5.44 1.38A11.35 11.35 0 0 0 20.08 4Z"/></symbol>
+      <symbol id="i-hex" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.4" d="m12 3 8 4.5v9L12 21l-8-4.5v-9z M12 8v4m0 0 3.5 2M12 12l-3.5 2"/></symbol>
+      <symbol id="mark" viewBox="0 0 40 40">
+        <rect x=".5" y=".5" width="39" height="39" fill="none" stroke="#282828"/>
+        <path d="M8 11h17a4 4 0 0 1 4 4v15H12a4 4 0 0 1-4-4z" fill="none" stroke="#282828" stroke-width="1.6"/>
+        <path d="M12 11v19" stroke="#282828" stroke-width="1"/>
+        <rect x="15.5" y="18" width="2.2" height="6" fill="#e03c1f"/><rect x="19.4" y="15" width="2.2" height="12" fill="#e03c1f"/><rect x="23.3" y="17" width="2.2" height="8" fill="#e03c1f"/>
+        <rect x="29" y="6" width="5" height="5" fill="#e03c1f"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ===================================================================
+       PRELOADER
+       =================================================================== -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader__log" id="loaderLog">
+      <div><b>001</b>OPEN KHATA BAHI</div>
+      <div><b>002</b>LOAD 20 ITEMS · 8 CUSTOMERS</div>
+      <div><b>003</b>TUNE EARS: HINDI + HINGLISH</div>
+      <div><b>004</b>CALIBRATE NOISE FILTER</div>
+      <div><b>005</b>SYNC VOICE CLIPS</div>
+      <div><b>006</b>PREPARE “SAHI HAI?” LOOP</div>
+      <div><b>007</b>START LISTENING</div>
+    </div>
+    <div class="loader__foot">
+      <div class="loader__brand"><svg class="brand__mark"><use href="#mark"/></svg><span class="brand__word">Kath<b>AI</b></span></div>
+      <div class="loader__pct"><span id="loaderPct">0</span><small>%</small></div>
+    </div>
+    <div class="loader__bar" id="loaderBar"></div>
+  </div>
+
+  <!-- ===================================================================
+       NAV
+       =================================================================== -->
+  <header class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="KathAI home"><svg class="brand__mark"><use href="#mark"/></svg><span class="brand__word">Kath<b>AI</b></span></a>
+    <a class="nav__cell" href="#counter">How it works</a>
+    <a class="nav__cell" href="#calls">AI Calls</a>
+    <a class="nav__cell" href="#passport">Passport</a>
+    <a class="nav__cell" href="#day">A day</a>
+    <a class="nav__cell nav__cell--login" href="login.html" data-cursor="Log in" data-auth-label>Log in</a>
+    <a class="nav__cta" href="counter.html" data-auth="counter" data-cursor="Open">Open Counter <svg width="16" height="16"><use href="#i-arrow"/></svg></a>
+  </header>
+
+  <div class="page" id="top">
+
+    <!-- =================================================================
+         HERO
+         ================================================================= -->
+    <section class="hero">
+      <div class="hero__visual" id="heroVisual">
+        <span class="guide-h" data-guide="h"></span>
+        <span class="guide-v" data-guide="v"></span>
+        <span class="sq" style="left:20%;top:50%"></span>
+        <span class="sq" style="left:80%;top:50%"></span>
+        <span class="sq" style="left:50%;top:9%"></span>
+        <span class="plus plus--tl"></span><span class="plus plus--tr"></span>
+        <div class="hero__ruler-b"></div>
+
+        <div class="hero__coords" aria-hidden="true">
+          <span>X: <b id="cx">0</b> PX</span>
+          <span>Y: <b id="cy">0</b> PX</span>
+        </div>
+        <div class="hero__badge">
+          <span class="label">Live demo</span>
+        </div>
+
+        <div class="note note--l note--a" data-note="a"><small data-n-k>Conf 0.93</small><b data-n-v>Heard in Hinglish</b></div>
+        <div class="note note--r note--b" data-note="b"><small data-n-k>Voice clip · 0:04</small><b data-n-v>Saved as proof</b></div>
+        <div class="note note--l note--c" data-note="c"><small data-n-k>WhatsApp</small><b data-n-v>Receipt sent</b></div>
+
+        <div class="hero__phone-wrap" data-cursor="Demo">
+          <div class="phone" id="demoPhone">
+            <div class="phone__screen">
+              <div class="phone__notch"></div>
+              <div class="ph-status">
+                <span>7:42</span>
+                <span class="ph-status__icons">
+                  <svg width="16" height="11" viewBox="0 0 16 11"><rect x="0" y="7" width="3" height="4" fill="currentColor"/><rect x="4.3" y="5" width="3" height="6" fill="currentColor"/><rect x="8.6" y="2.5" width="3" height="8.5" fill="currentColor"/><rect x="12.9" y="0" width="3" height="11" fill="currentColor"/></svg>
+                  <svg width="24" height="11" viewBox="0 0 24 11"><rect x=".5" y=".5" width="20" height="10" rx="2.5" stroke="currentColor" fill="none" opacity=".5"/><rect x="2" y="2" width="14" height="7" rx="1" fill="currentColor"/></svg>
+                </span>
+              </div>
+              <div class="ph-head">
+                <div><span class="ph-store">Gupta Store</span><span class="ph-greet">Evening rush · 7 customers</span></div>
+                <div class="ph-avatar">G</div>
+              </div>
+              <div class="ph-stats">
+                <div class="ph-stat"><small>Aaj ki bikri</small><b id="phSales">₹7,165</b></div>
+                <div class="ph-stat"><small>Udhaar baaki</small><b id="phDue">₹18,640</b></div>
+              </div>
+              <div class="ph-stage" id="phStage" aria-live="polite"></div>
+              <div class="ph-micbar" id="phMic">
+                <div class="ph-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <span class="ph-mic"><svg width="26" height="26"><use href="#i-mic"/></svg></span>
+                <span class="ph-hint" id="phHint">Dabaa ke boliye</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero__steps" id="demoSteps">
+          <span class="label">[ Try a scene ]</span>
+          <button type="button" data-step="0"><em>01</em><span class="bar"></span>Bill + correction</button>
+          <button type="button" data-step="1"><em>02</em><span class="bar"></span>Payment</button>
+          <button type="button" data-step="2"><em>03</em><span class="bar"></span>Stock in</button>
+          <button type="button" data-step="3"><em>04</em><span class="bar"></span>Late payer</button>
+          <a class="hero__try" href="counter.html?demo" data-cursor="Demo"><svg width="12" height="12"><use href="#i-mic"/></svg>Try it with your voice &rarr;</a>
+        </div>
+      </div>
+
+      <div class="hero__bottom">
+        <div class="hero__title">
+          <h1 class="h-xl" data-split>An AI munim that works<br>at your counter</h1>
+        </div>
+        <div class="hero__side">
+          <div class="hero__side-top">
+            <p class="body" data-fade>Speak the sale. KathAI writes the khata, reads it back and saves it on your “Haan”.</p>
+            <a class="hero__more" href="#counter">Discover more <svg width="16" height="16"><use href="#i-arrow"/></svg></a>
+          </div>
+          <div class="ticker">
+            <div class="ticker__track" id="ticker">
+              <span class="ticker__item"><svg width="14" height="14"><use href="#i-hex"/></svg>Faster billing</span>
+              <span class="ticker__item"><svg width="14" height="14"><use href="#i-hex"/></svg>Fewer disputes</span>
+              <span class="ticker__item"><svg width="14" height="14"><use href="#i-hex"/></svg>No paper scraps</span>
+              <span class="ticker__item"><svg width="14" height="14"><use href="#i-hex"/></svg>Loan-ready records</span>
+              <span class="ticker__item"><svg width="14" height="14"><use href="#i-hex"/></svg>Polite collections</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         STATEMENT
+         ================================================================= -->
+    <section class="statement">
+      <div class="statement__art">
+        <span class="plus plus--tl"></span><span class="plus plus--bl"></span>
+        <svg id="shopArt" viewBox="0 0 640 620" aria-label="Line drawing of a kirana shop counter with a phone listening"></svg>
+      </div>
+      <div class="statement__copy">
+        <div class="statement__text">
+          <p class="h-lg fill" data-fill>The khata, the stock and the follow-ups, handled by voice. You stay with your customers.</p>
+          <a class="bx" href="#counter"><span>Learn more</span><i><svg width="16" height="16"><use href="#i-arrow"/></svg></i></a>
+        </div>
+        <div class="langs">
+          <div class="langs__head">
+            <span class="label">Languages</span>
+            <div class="langs__nav">
+              <button type="button" aria-label="Previous languages" id="langPrev"><svg width="16" height="16"><use href="#i-larr"/></svg></button>
+              <button type="button" aria-label="Next languages" id="langNext"><svg width="16" height="16"><use href="#i-arrow"/></svg></button>
+            </div>
+          </div>
+          <div class="langs__view">
+            <div class="langs__track" id="langTrack">
+              <div class="lang"><b>हिन्दी</b><small>Hindi</small></div>
+              <div class="lang"><b>Hinglish</b><small>Mixed</small></div>
+              <div class="lang"><b>తెలుగు</b><small>Telugu</small></div>
+              <div class="lang"><b>தமிழ்</b><small>Tamil</small></div>
+              <div class="lang"><b>मराठी</b><small>Marathi</small></div>
+              <div class="lang"><b>বাংলা</b><small>Bengali</small></div>
+              <div class="lang"><b>ગુજરાતી</b><small>Gujarati</small></div>
+              <div class="lang"><b>ಕನ್ನಡ</b><small>Kannada</small></div>
+              <div class="lang"><b>ਪੰਜਾਬੀ</b><small>Punjabi</small></div>
+              <div class="lang"><b>English</b><small>English</small></div>
+            </div>
+          </div>
+          <div class="langs__foot"><span class="label label--muted">Hindi, Hinglish and eight more languages.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         PINNED COUNTER SEQUENCE
+         ================================================================= -->
+    <section class="pin" id="counter">
+      <div class="pin__frame"><span class="plus plus--tl"></span><span class="plus plus--tr"></span><span class="plus plus--bl"></span><span class="plus plus--br"></span></div>
+
+      <div class="pin__statement">
+        <h2 class="h-xl" id="pinS1" data-words>Right there at your counter</h2>
+        <h2 class="h-xl" id="pinS2" data-words style="opacity:0">For every single sale</h2>
+      </div>
+
+      <div class="pin__ledger" id="pinLedger">
+        <div class="ledger" id="ledger">
+          <svg id="ledgerArt" viewBox="0 0 980 600" aria-hidden="true"></svg>
+
+          <!-- left page: the owner's handwritten entries -->
+          <div class="ledger__line" style="left:11.5%;top:21.2%;width:30.5%" data-entry="0"><span>Sharma ji — atta, Fortune</span><span class="red">₹255 U</span></div>
+          <div class="ledger__line" style="left:11.5%;top:33.2%;width:30%" data-entry="1"><span>Ramesh ne diye</span><span>₹300</span></div>
+          <div class="ledger__line" style="left:11.5%;top:45.2%;width:30%" data-entry="2"><span>Parle-G 5 carton aaya</span><span>+240</span></div>
+          <div class="ledger__line" style="left:11.5%;top:57.2%;width:30%" data-entry="3"><span>Verma ji — 45 din se</span><span class="red">₹2,300</span></div>
+
+          <!-- right page: the messy reality -->
+          <div class="ledger__line" style="left:58.6%;top:21.2%" data-entry="4"><span>kaun sa Sharma?? <span class="red">gali 4</span></span></div>
+          <div class="ledger__line" style="left:58.6%;top:33.2%" data-entry="5"><span>Ramesh <s>450</s> — diya ya nahi?</span></div>
+          <div class="ledger__line" style="left:58.6%;top:45.2%" data-entry="6"><span>tel khatam? <span class="red">kal mangana</span></span></div>
+          <div class="ledger__line" style="left:58.6%;top:57.2%" data-entry="7"><span>Verma ji <s>2,000</s> 2,300 ??</span></div>
+
+          <!-- digitised markers -->
+          <button data-cursor="Open" class="ledger__mk" style="left:7.3%;top:23.4%" data-mk="0" aria-label="Entry 01">01</button>
+          <button data-cursor="Open" class="ledger__mk" style="left:7.3%;top:35.4%" data-mk="1" aria-label="Entry 02">02</button>
+          <button data-cursor="Open" class="ledger__mk" style="left:7.3%;top:47.4%" data-mk="2" aria-label="Entry 03">03</button>
+          <button data-cursor="Open" class="ledger__mk" style="left:7.3%;top:59.4%" data-mk="3" aria-label="Entry 04">04</button>
+          <span class="ledger__tag" style="left:11.5%;top:28.6%">Voice ✓ 0:04 · WhatsApp sent</span>
+          <span class="ledger__tag" style="left:11.5%;top:40.6%">Voice ✓ 0:02 · Baaki ₹1,350</span>
+          <span class="ledger__tag" style="left:11.5%;top:52.6%">Voice ✓ 0:03 · Stock 480</span>
+          <span class="ledger__tag" style="left:11.5%;top:64.6%;background:var(--sindoor)">Late payer · warned</span>
+
+          <div class="ledger__pop" id="ledgerPop">
+            <button class="x" aria-label="Close">×</button>
+            <small data-p-k>Entry 01 · Udhaar</small>
+            <b data-p-v>Sharma ji · ₹255</b>
+            <div class="clip" data-p-clip><span class="play"><svg width="10" height="10"><use href="#i-play"/></svg></span><span class="bars" data-bars="24"></span><time data-p-t>0:04</time></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="intro" id="intro">
+        <div class="intro__head">Introduction</div>
+        <div class="intro__body">
+          <p class="intro__msg">Udhaar still lives on paper scraps, and entries get lost.</p>
+          <p class="intro__msg">Yet every entry is already said out loud at the counter.</p>
+          <p class="intro__msg">KathAI writes it down and keeps the voice clip as proof.</p>
+          <span class="intro__hint" id="introHint">[Scroll to continue]</span>
+        </div>
+        <div class="intro__bar" id="introBar"></div>
+      </div>
+      <div class="pin__side" id="pinSide"><span class="label">Khata bahi · page 27</span><span class="label">4 entries · 4 voice clips</span></div>
+    </section>
+
+    <!-- =================================================================
+         A DAY AT THE COUNTER — horizontal scroll story
+         ================================================================= -->
+    <section class="day" id="day">
+      <div class="day__pin">
+        <div class="day__head">
+          <span class="label" data-scramble>A day at the counter</span>
+          <span class="label label--muted">[ Keep scrolling &rarr; ]</span>
+        </div>
+        <div class="day__track" id="dayTrack">
+          <article class="dp dp--intro">
+            <h2 class="h-xl" data-split>One shop.<br>One voice.<br>One whole day.</h2>
+            <p class="body">From the first sale of the morning to the bank's yes.</p>
+          </article>
+          <article class="dp">
+            <div class="dp__time"><span>08</span>:00</div>
+            <div class="dp__body"><span class="label label--red">Subah · aaj ka plan</span><h3 class="h-md">The day starts with a plan, not a notebook</h3>
+              <div class="dp__ui dp__ui--am"><span class="label">☀ Spoken at 8:00</span><q>Aaj 3 logon ko call karni hai, aur Fortune tel 3 din ka bacha hai.</q><div class="ph-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+          </article>
+          <article class="dp">
+            <div class="dp__time"><span>10</span>:30</div>
+            <div class="dp__body"><span class="label label--red">Pehla bill</span><h3 class="h-md">A bill with no name is a cash sale</h3>
+              <div class="dp__ui"><span class="label label--muted">“Do Maggie, ek tel”</span><div class="ph-card"><div class="ph-card__head"><span class="ph-card__who">Cash sale<small>Bina naam</small></span><span class="tag tag--fast">Cash</span></div><div class="ph-card__rows"><div class="ph-row"><span>Maggi × 2</span><span>₹28</span></div><div class="ph-row"><span>Fortune Oil × 1</span><span>₹165</span></div></div><div class="ph-card__total"><span>Kul</span><b>₹193</b></div></div></div></div>
+          </article>
+          <article class="dp">
+            <div class="dp__time"><span>19</span>:00</div>
+            <div class="dp__body"><span class="label label--red">Evening rush</span><h3 class="h-md">Three customers. Zero typing.</h3>
+              <div class="dp__ui dp__stack">
+                <div class="ph-saved"><span class="check"><svg width="13" height="13"><use href="#i-check"/></svg></span><span>Sharma ji · ₹255 udhaar<small>Gali 4 wale · voice clip 0:04</small></span></div>
+                <div class="ph-saved"><span class="check"><svg width="13" height="13"><use href="#i-check"/></svg></span><span>Ramesh ne ₹300 diye<small>Ab ₹1,350 baaki · WhatsApp ✓</small></span></div>
+                <div class="ph-saved dp__warn"><span class="check">!</span><span>Verma ji · late payer<small>“Phir bhi likh doon?” → Nahi</small></span></div>
+              </div></div>
+          </article>
+          <article class="dp">
+            <div class="dp__time"><span>21</span>:30</div>
+            <div class="dp__body"><span class="label label--red">Shaam · aaj ka hisaab</span><h3 class="h-md">The day closes itself, out loud</h3>
+              <div class="dp__ui dp__ui--pm"><span class="label">☾ Spoken at 21:30</span><q>Aaj ₹7,840 ki bikri, ₹1,120 udhaar gaya, ₹950 wapas aaya.</q><div class="ph-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+          </article>
+          <article class="dp">
+            <div class="dp__time"><span>01</span>/12</div>
+            <div class="dp__body"><span class="label label--red">Month end · AI calls</span><h3 class="h-md">“4 log hain. Call laga doon?”</h3>
+              <div class="dp__ui"><div class="dp__calls"><span>Verma ji <b>₹2,300</b></span><span>Gopal ji <b>₹1,150</b></span><span>Lakshmi ji <b>₹920</b></span><span>Sunita ji <b>₹640</b></span></div><span class="label label--muted">8 am – 7 pm · max 2× a week · always polite</span></div></div>
+          </article>
+          <article class="dp dp--end">
+            <div class="dp__time"><span>90</span>d</div>
+            <div class="dp__body"><span class="label label--red">Three months later</span><h3 class="h-md">The bank says yes</h3>
+              <div class="dp__ui dp__pp"><div class="score" style="width:96px;height:96px"><svg viewBox="0 0 112 112" width="96" height="96"><circle cx="56" cy="56" r="46" fill="none" stroke="#ddd8cb" stroke-width="9"/><circle cx="56" cy="56" r="46" fill="none" stroke="#2f6b3f" stroke-width="9" stroke-dasharray="289" stroke-dashoffset="64"/></svg><div class="score__val"><div><b style="font-size:32px">78</b><small>Ready</small></div></div></div>
+                <a class="bx bx--red" href="counter.html#passport" data-auth="counter#passport" data-cursor="Open"><span>See your passport</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a></div></div>
+          </article>
+        </div>
+        <div class="day__clock"><div class="day__clock-bar" id="dayBar"></div><span>08:00</span><span>10:30</span><span>19:00</span><span>21:30</span><span>Month end</span><span>90 days</span></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         AI CALLS
+         ================================================================= -->
+    <section id="calls">
+      <div class="shead">
+        <div class="shead__l">
+          <span class="label" data-scramble>AI calls</span>
+          <h2 class="h-xl" data-split>It makes the awkward call</h2>
+        </div>
+        <p class="body" data-fade>Polite reminder calls in the customer's own language. It notes the promise and sends a UPI link.</p>
+      </div>
+      <div class="calls">
+        <div class="calls__side">
+          <span class="label label--muted">Customer reply</span>
+          <div id="outcomes" role="tablist">
+            <button class="outcome is-active" role="tab" data-outcome="date"><span class="outcome__n">01</span><span class="outcome__t">Gives a date</span><svg width="16" height="16"><use href="#i-arrow"/></svg></button>
+            <button class="outcome" role="tab" data-outcome="part"><span class="outcome__n">02</span><span class="outcome__t">Pays part now</span><svg width="16" height="16"><use href="#i-arrow"/></svg></button>
+            <button class="outcome" role="tab" data-outcome="dispute"><span class="outcome__n">03</span><span class="outcome__t">Disputes the amount</span><svg width="16" height="16"><use href="#i-arrow"/></svg></button>
+            <button class="outcome" role="tab" data-outcome="stop"><span class="outcome__n">04</span><span class="outcome__t">Asks not to be called</span><svg width="16" height="16"><use href="#i-arrow"/></svg></button>
+          </div>
+          <p class="calls__rules">8 am – 7 pm · Max 2 calls a week · Always polite</p>
+        </div>
+        <div class="calls__screen">
+          <div class="callwin" id="callwin">
+            <div class="callwin__top">
+              <span class="callwin__av">RV</span>
+              <span class="callwin__who">Ramesh Verma<small>+91 98765 43210 · Hinglish</small></span>
+              <span class="callwin__rec"><i></i><span id="callTimer">00:00</span></span>
+            </div>
+            <div class="callwin__body" id="callBody" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         WHY US
+         ================================================================= -->
+    <section id="why">
+      <div class="shead">
+        <div class="shead__l">
+          <span class="label" data-scramble>Why us</span>
+          <h2 class="h-xl" data-split>Built to work the way you already talk</h2>
+        </div>
+        <p class="body" data-fade>It listens, confirms, saves and follows up. You stay in control.</p>
+      </div>
+      <div class="verbs">
+        <div class="verb"><div class="verb__top"><span class="label">Listen</span><span class="deva">सुनो</span></div><span class="verb__n">01</span><span class="verb__line"><i></i></span><p class="body">Hears the entry in your own words.</p></div>
+        <div class="verb"><div class="verb__top"><span class="label">Confirm</span><span class="deva">पूछो</span></div><span class="verb__n">02</span><span class="verb__line"><i></i></span><p class="body">Reads it back and asks “Sahi hai?”.</p></div>
+        <div class="verb"><div class="verb__top"><span class="label">Save</span><span class="deva">लिखो</span></div><span class="verb__n">03</span><span class="verb__line"><i></i></span><p class="body">Saves on “Haan”, with the voice clip.</p></div>
+        <div class="verb"><div class="verb__top"><span class="label">Remind</span><span class="deva">याद दिलाओ</span></div><span class="verb__n">04</span><span class="verb__line"><i></i></span><p class="body">Politely calls customers who owe.</p></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         LENDING PASSPORT
+         ================================================================= -->
+    <section id="passport">
+      <div class="shead">
+        <div class="shead__l">
+          <span class="label" data-scramble>Lending passport</span>
+          <h2 class="h-xl" data-split>Your records become a loan</h2>
+        </div>
+        <p class="body" data-fade>Verified daily records become a readiness score a bank can trust.</p>
+      </div>
+      <div class="passport-wrap">
+        <div class="passport-stage" id="passportStage">
+          <span class="plus plus--tl"></span><span class="plus plus--br"></span>
+          <div class="passport-reveal" id="passportReveal">
+            <div class="passport" id="passport3d">
+              <div class="passport__cover">
+                <span class="label">Republic of Kirana</span>
+                <svg class="passport__emblem" viewBox="0 0 80 80" aria-hidden="true">
+                  <rect x="4" y="4" width="72" height="72" fill="none" stroke="#ecc97c" stroke-width="1.5"/>
+                  <rect x="11" y="11" width="58" height="58" fill="none" stroke="#ecc97c" stroke-width=".8" stroke-dasharray="2 3"/>
+                  <g fill="#ecc97c"><rect x="24" y="34" width="4" height="12"/><rect x="31" y="28" width="4" height="24"/><rect x="38" y="22" width="4" height="36"/><rect x="45" y="30" width="4" height="20"/><rect x="52" y="36" width="4" height="8"/></g>
+                </svg>
+                <div><h4>Lending<br>Passport</h4><span class="deva">उधार पासपोर्ट</span></div>
+                <span class="label">KathAI · Verified</span>
+              </div>
+              <div class="passport__page">
+                <div class="pp-head"><div><b>Gupta Store</b><small>Gali 4 · since 2009</small></div><small>40 days</small></div>
+                <div class="score" aria-label="Readiness score 78 out of 100">
+                  <svg viewBox="0 0 112 112" width="112" height="112">
+                    <defs><linearGradient id="scoreGrad" x1="0" x2="1"><stop offset="0" stop-color="#e3a21a"/><stop offset="1" stop-color="#2f6b3f"/></linearGradient></defs>
+                    <circle cx="56" cy="56" r="46" fill="none" stroke="#ddd8cb" stroke-width="9"/>
+                    <circle id="scoreFill" cx="56" cy="56" r="46" fill="none" stroke="url(#scoreGrad)" stroke-width="9" stroke-dasharray="289" stroke-dashoffset="289"/>
+                  </svg>
+                  <div class="score__val"><div><b id="scoreNum">0</b><small>Readiness</small></div></div>
+                </div>
+                <svg class="pp-spark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path id="spark" fill="none" stroke="#e03c1f" stroke-width="1.6" stroke-linejoin="round"/></svg>
+                <div class="pp-metrics">
+                  <div class="pp-metric"><small>Avg daily sales</small><b>₹7,480</b></div>
+                  <div class="pp-metric"><small>Udhaar recovered</small><b>86%</b></div>
+                  <div class="pp-metric"><small>Voice-proof entries</small><b>1,284</b></div>
+                  <div class="pp-metric"><small>Stock turnover</small><b>2.6×/mo</b></div>
+                </div>
+                <div class="pp-stamp" id="ppStamp">Loan<br>ready<br>★</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="passport-copy">
+          <div class="pfeat"><h3 class="h-sm">Proof, not paper</h3><span class="pfeat__v">1,284 clips</span><p class="body">Every entry keeps its voice clip and timestamp.</p></div>
+          <div class="pfeat"><h3 class="h-sm">Cash-flow health card</h3><span class="pfeat__v">78 / 100</span><p class="body">Sales, margins, recovery and stock in one score.</p></div>
+          <div class="pfeat"><h3 class="h-sm">Shared only when you say so</h3><span class="pfeat__v">Owner-controlled</span><p class="body">The owner decides who sees it.</p></div>
+          <div class="pfeat"><h3 class="h-sm">Built for how banks assess</h3><span class="pfeat__v">40+ days</span><p class="body">Consistent records, the signal lenders look for.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         USE CASES
+         ================================================================= -->
+    <section id="uses">
+      <div class="uses-head">
+        <div><span class="label" data-scramble>Use cases</span><h2 class="h-xl" data-split>Made for the people at the counter</h2></div>
+        <div><p class="body" data-fade>One honest record for everyone.</p></div>
+      </div>
+      <div class="uses">
+        <div class="use"><span class="label">[01]</span><div><h3 class="h-sm">Kirana owners</h3><p class="body" style="margin-top:10px">Keep the khata without writing.</p></div></div>
+        <div class="use"><span class="label">[02]</span><div><h3 class="h-sm">Customers</h3><p class="body" style="margin-top:10px">Receipts and reminders, even on basic phones.</p></div></div>
+        <div class="use"><span class="label">[03]</span><div><h3 class="h-sm">Banks &amp; lenders</h3><p class="body" style="margin-top:10px">Verified records instead of chits.</p></div></div>
+        <div class="use"><span class="label">[04]</span><div><h3 class="h-sm">Village shops</h3><p class="body" style="margin-top:10px">Works offline, syncs later.</p></div></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         TECHNOLOGY
+         ================================================================= -->
+    <section id="stack">
+      <div class="shead">
+        <div class="shead__l">
+          <span class="label" data-scramble>Technology</span>
+          <h2 class="h-xl" data-split>Simple outside. Serious inside.</h2>
+        </div>
+        <p class="body" data-fade>Built to plug into real services.</p>
+      </div>
+      <div class="stack">
+        <div class="stack__item"><span class="label label--muted">01 / Hear</span><h3 class="h-sm">Speech to text</h3><p class="body">Live transcript, stops on silence.</p><span class="tag">Whisper API</span></div>
+        <div class="stack__item"><span class="label label--muted">02 / Understand</span><h3 class="h-sm">JSON-only LLM</h3><p class="body">Structured output only.</p><span class="tag">Strict schema</span></div>
+        <div class="stack__item"><span class="label label--muted">03 / Calculate</span><h3 class="h-sm">Maths in code</h3><p class="body">Every total, in plain code.</p><span class="tag">Auditable</span></div>
+        <div class="stack__item"><span class="label label--muted">04 / Speak</span><h3 class="h-sm">Natural voice</h3><p class="body">Replies read aloud.</p><span class="tag">TTS</span></div>
+        <div class="stack__item"><span class="label label--muted">05 / Remember</span><h3 class="h-sm">Supabase</h3><p class="body">Entries stored with audio.</p><span class="tag">Postgres + Storage</span></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         CTA
+         ================================================================= -->
+    <section class="cta cta--main" id="start">
+      <div class="cta__l">
+        <span class="cta__coord" style="top:12px;right:14px">[0,246]</span>
+        <span class="cta__coord" style="bottom:12px;right:14px">[831,0]</span>
+        <span class="label cta__k">Try it now</span>
+        <h2 class="h-xl" data-split>See what KathAI can do at your counter</h2>
+        <div class="cta__actions">
+          <p class="body">Press the mic and say your first entry. No signup.</p>
+          <a class="bx bx--red bx--lg" href="counter.html" id="openApp" data-auth="counter" data-cursor="Open"><span>Open the Counter</span><i><svg width="18" height="18"><use href="#i-arrow"/></svg></i></a>
+        </div>
+      </div>
+      <a class="cta__r" href="counter.html" data-auth="counter" data-cursor="Speak" aria-label="Open the Counter and speak your first entry">
+        <div class="cta__say-top"><span class="label">[ Hold to speak ]</span><span class="label" id="ctaState">Listening…</span></div>
+        <div class="cta__center">
+          <div class="cta__mic"><svg width="64" height="64"><use href="#i-mic"/></svg></div>
+          <div class="cta__wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p class="cta__phrase" id="ctaPhrase">“Sharma ji, 2 kilo atta, udhaar”</p>
+          <span class="cta__reply" id="ctaReply">Sahi hai?</span>
+        </div>
+        <div class="cta__say"><span class="label">Voice khata · Hindi, Hinglish +8</span><span class="label">Open Counter →</span></div>
+      </a>
+    </section>
+
+    <!-- =================================================================
+         FOOTER
+         ================================================================= -->
+    <footer>
+      <div class="footer__grid">
+        <div class="footer__col">
+          <span class="label">Company</span>
+          <a href="#top">Home</a><a href="#counter">About KathAI</a>
+          <p class="body" style="margin-top:14px;font-size:14.5px">Voice khata for kirana shops.</p>
+        </div>
+        <div class="footer__col"><span class="label">Product</span><a href="#counter">Voice khata</a><a href="#calls">AI calls</a><a href="#passport">Lending Passport</a></div>
+        <div class="footer__col"><span class="label">Built for</span><a href="#uses">Shop owners</a><a href="#uses">Customers</a><a href="#uses">Banks &amp; lenders</a><a href="#stack">Technology</a></div>
+        <div class="footer__col"><span class="label">Promise</span><a href="#why">Nothing saved without “Haan”</a><a href="#calls">Never threatening</a><a href="#passport">Owner owns the data</a></div>
+      </div>
+      <div class="footer__word" aria-hidden="true" id="footWord"><span>K</span><span>A</span><span>T</span><span>H</span><span class="r">A</span><span class="r">I</span></div>
+      <div class="footer__bar"><span class="label label--muted">©2026 KathAI. All rights reserved.</span><span class="label label--muted">WhatsApp, UPI &amp; calls simulated in-app</span><span class="label label--muted">Prototype v0.1</span></div>
+    </footer>
+  </div>
+
+  <script src="assets/vendor/gsap.min.js"></script>
+  <script src="assets/vendor/ScrollTrigger.min.js"></script>
+  <script src="assets/vendor/lenis.min.js"></script>
+  <script src="assets/js/core/auth.js"></script>
+  <script>KathAI.auth.wireLinks();</script>
+  <script src="assets/js/site.js"></script>
+  <script src="assets/js/pixel.js"></script>
+</body>
+</html>

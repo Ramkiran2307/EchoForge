@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KathAI Counter | Gupta Store</title>
+  <meta name="description" content="The KathAI counter: run udhaar, bills, stock, AI collection calls and your Lending Passport by speaking." />
+  <meta name="theme-color" content="#f2efe8" />
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&family=Kalam:wght@400&family=Mukta:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/site.css" />
+  <link rel="stylesheet" href="assets/css/counter.css" />
+  <script src="assets/js/core/auth.js"></script>
+  <script>KathAI.auth.requireSession();</script>
+</head>
+<body class="ct">
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 1 0-8 0v5a4 4 0 0 0 4 4Zm7-4a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.92V20H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.08A7 7 0 0 0 19 11Z"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-larr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" d="M20 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></symbol>
+      <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M17.5 14.4c-.3-.15-1.75-.86-2-.96-.28-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07a8.1 8.1 0 0 1-2.4-1.48 9 9 0 0 1-1.65-2.06c-.17-.3 0-.46.13-.6.13-.14.3-.35.44-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.6-.92-2.2-.24-.58-.48-.5-.67-.5h-.57a1.1 1.1 0 0 0-.8.37 3.35 3.35 0 0 0-1.04 2.48c0 1.47 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.48.71.31 1.27.5 1.7.63.71.23 1.36.2 1.88.12.57-.09 1.75-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35ZM12.05 21.5a9.43 9.43 0 0 1-4.8-1.32l-.35-.2-3.57.93.96-3.48-.23-.36a9.45 9.45 0 1 1 8 4.43Zm8.03-17.5A11.33 11.33 0 0 0 2.24 17.67L.64 23.5l5.96-1.56a11.3 11.3 0 0 0 5.44 1.38A11.35 11.35 0 0 0 20.08 4Z"/></symbol>
+      <symbol id="i-kbd" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M3 6h18v12H3zM7 10h1m3 0h1m3 0h1m3 0h0M7 14h10"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0-5v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
+      <symbol id="i-vol" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/></symbol>
+      <symbol id="mark" viewBox="0 0 40 40">
+        <rect x=".5" y=".5" width="39" height="39" fill="none" stroke="#282828"/>
+        <path d="M8 11h17a4 4 0 0 1 4 4v15H12a4 4 0 0 1-4-4z" fill="none" stroke="#282828" stroke-width="1.6"/>
+        <path d="M12 11v19" stroke="#282828" stroke-width="1"/>
+        <rect x="15.5" y="18" width="2.2" height="6" fill="#e03c1f"/><rect x="19.4" y="15" width="2.2" height="12" fill="#e03c1f"/><rect x="23.3" y="17" width="2.2" height="8" fill="#e03c1f"/>
+        <rect x="29" y="6" width="5" height="5" fill="#e03c1f"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="ct-shell">
+    <!-- ================================================================
+         Sidebar
+         ================================================================ -->
+    <aside class="ct-side">
+      <a class="brand ct-brand" href="index.html" title="Back to the website"><svg class="brand__mark"><use href="#mark"/></svg><span class="brand__word">Kath<b>AI</b></span></a>
+      <div class="ct-side__label label label--muted">[ Counter ]</div>
+      <nav class="ct-nav" id="nav">
+        <a href="#home" data-route="home"><em>01</em>Home<span class="ct-badge" data-badge="home"></span></a>
+        <a href="#khata" data-route="khata"><em>02</em>Khata<span class="ct-badge" data-badge="khata"></span></a>
+        <a href="#stock" data-route="stock"><em>03</em>Stock<span class="ct-badge" data-badge="stock"></span></a>
+        <a href="#calls" data-route="calls"><em>04</em>Calls<span class="ct-badge" data-badge="calls"></span></a>
+        <a href="#passport" data-route="passport"><em>05</em>Passport<span class="ct-badge" data-badge="passport"></span></a>
+        <a href="#settings" data-route="settings"><em>06</em>Settings</a>
+      </nav>
+      <div class="ct-side__foot">
+        <div class="ct-store"><span class="label label--muted">Store</span><b id="storeName">Gupta Store</b><span class="label label--muted" id="storeArea">Gali 4</span></div>
+        <div class="ct-acct" id="acct"></div>
+        <div class="ct-status"><i id="netDot"></i><span class="label" id="netText">Online</span></div>
+        <div class="ct-status"><i class="mic" id="sttDot"></i><span class="label" id="sttText">Voice ready</span></div>
+        <a class="ct-back label" href="index.html"><svg width="14" height="14"><use href="#i-larr"/></svg>Back to website</a>
+      </div>
+    </aside>
+
+    <!-- ================================================================
+         Main
+         ================================================================ -->
+    <main class="ct-main" id="main">
+      <header class="ct-top">
+        <div>
+          <span class="label label--muted" id="crumb">[01] Home</span>
+          <h1 class="h-lg" id="title">Namaste, Gupta ji</h1>
+        </div>
+        <div class="ct-top__r">
+          <span class="ct-clock label" id="clock"></span>
+          <button class="bx ct-top__btn" id="btnPlan" type="button"><span><svg width="14" height="14"><use href="#i-sun"/></svg>&nbsp;Morning plan</span><i><svg width="14" height="14"><use href="#i-play"/></svg></i></button>
+          <button class="bx ct-top__btn" id="btnSummary" type="button"><span><svg width="14" height="14"><use href="#i-moon"/></svg>&nbsp;Day summary</span><i><svg width="14" height="14"><use href="#i-play"/></svg></i></button>
+          <button class="ct-icon" id="btnSound" type="button" aria-label="Toggle sound"><svg width="18" height="18"><use href="#i-vol"/></svg></button>
+        </div>
+      </header>
+      <div class="ct-view" id="view" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <!-- ==================================================================
+       Voice sheet (conversation)
+       ================================================================== -->
+  <section class="vsheet" id="vsheet" aria-live="assertive" aria-label="Voice conversation">
+    <div class="vsheet__head">
+      <span class="label" id="vsState">Listening</span>
+      <div class="vsheet__wave" id="vsWave" aria-hidden="true"></div>
+      <button class="ct-icon" id="vsClose" type="button" aria-label="Close (Esc)"><svg width="16" height="16"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="vsheet__body" id="vsBody"></div>
+  </section>
+
+  <!-- ==================================================================
+       Mic dock
+       ================================================================== -->
+  <div class="dock" id="dock">
+    <div class="dock__chips" id="chips"></div>
+    <div class="dock__bar">
+      <form class="dock__type" id="typeForm" autocomplete="off">
+        <svg width="16" height="16"><use href="#i-kbd"/></svg>
+        <input id="typeInput" type="text" placeholder="Or type an entry" aria-label="Type an entry" />
+        <button class="label" type="submit">Enter ↵</button>
+      </form>
+      <button class="mic" id="mic" type="button" aria-label="Hold to speak (or press Space)">
+        <span class="mic__ring"></span><span class="mic__ring"></span>
+        <svg width="30" height="30"><use href="#i-mic"/></svg>
+      </button>
+      <div class="dock__hint">
+        <span class="label" id="dockHint">Hold to speak</span>
+        <span class="label label--muted">Space to talk · Esc to stop</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tip" id="tip" role="tooltip"></div>
+
+  <script src="assets/js/vendor-supabase.js"></script>
+  <script src="assets/js/core/api.js"></script>
+  <script src="assets/js/core/data.js"></script>
+  <script src="assets/js/core/nlu.js"></script>
+  <script src="assets/js/core/voice.js"></script>
+  <script src="assets/js/counter.js"></script>
+  <script src="assets/js/pixel.js"></script>
+</body>
+</html>
