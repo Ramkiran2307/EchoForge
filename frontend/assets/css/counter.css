@@ -351,3 +351,19 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .ct-acct b { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ct-acct__btn { justify-self: start; margin-top: 4px; color: var(--sindoor); transition: color 0.3s; }
 .ct-acct__btn:hover { color: var(--ink); }
+
+/* ---------------------------------------------------- live AI calls (Bolna) */
+.live { padding: 16px var(--gutter) 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.live__h { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.live__tabs { display: flex; gap: 6px; }
+.live__tabs button { font: inherit; font-size: 12px; padding: 6px 12px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.live__tabs button b { font-weight: 600; margin-left: 4px; }
+.live__tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.live__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.live-card { border: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: rgba(255, 255, 255, 0.35); }
+.live-card.is-active { border-color: var(--haldi); }
+.live-card__h { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; }
+.live-card__h .av { width: 34px; height: 34px; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.live-card__s { margin: 0; font-size: 14px; line-height: 1.45; }
+.live-card__f, .live-card__a { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-card__a .bx { height: 32px; font-size: 11px; }

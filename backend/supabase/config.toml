@@ -1,0 +1,14 @@
+# Supabase CLI settings for KathAI. Deploy with:
+#   npx supabase functions deploy start-call bolna-webhook --project-ref bnprpczeohsjcmnlgoke
+project_id = "kathai"
+
+# Both functions check callers themselves: start-call verifies the user's session or the
+# scheduler's internal token, and bolna-webhook checks its ?token= and Bolna's IPs.
+[functions.start-call]
+verify_jwt = false
+
+[functions.bolna-webhook]
+verify_jwt = false
+
+[edge_runtime]
+policy = "per_worker"

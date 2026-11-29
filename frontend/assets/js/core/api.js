@@ -138,8 +138,56 @@
     }
   }
 
+  /* ---------------------------------------------------- Bolna AI calls
+     The browser only talks to the start-call Edge Function and reads its own shop's rows
+     (row-level security). The Bolna API key stays in Supabase secrets. */
+  const CALL_ERRORS = {
+    invalid_phone: "This customer's phone number is not valid. Fix it (10 digits, starting 6-9) and try again.",
+    rate_limited: "Bolna is busy right now. Wait a minute and try again.",
+    bolna_down: "Bolna is not answering right now. The call was not placed; try again in a few minutes.",
+  };
+  async function startCall(customerId) {
+    await init();
+    if (!client || !session) throw new RequestError("unauthorized", "Sign in to your shop.", 401);
+    let result;
+    try { result = await client.functions.invoke("start-call", { body: { customer_id: customerId } }); }
+    catch { throw new RequestError("network", "Could not reach the calling service. Check your internet.", 0); }
+    if (!result.error) return result.data;
+    let detail = null;
+    try { detail = (await result.error.context?.json())?.error; } catch { /* not JSON */ }
+    if (!detail && result.error.name === "FunctionsFetchError") throw new RequestError("network", "Could not reach the calling service. Check your internet.", 0);
+    const code = detail?.code || "call_failed";
+    throw new RequestError(code, CALL_ERRORS[code] || detail?.message || "The call could not be started.", result.error.context?.status || 0);
+  }
+  async function liveCalls() {
+    await init();
+    if (!client || !session) return { calls: [], notes: [] };
+    const [calls, notes] = await Promise.all([
+      client.from("calls").select("id,customer_id,execution_id,status,attempt,source,scheduled_for,created_at,updated_at,summary,outcome,promise_date,result,test_mode,error,recording_url")
+        .neq("source", "simulated").order("created_at", { ascending: false }).limit(80),
+      client.from("owner_notifications").select("id,customer_id,call_id,kind,title,body,flags,audio_path,created_at")
+        .order("created_at", { ascending: false }).limit(30),
+    ]);
+    if (calls.error) throw new RequestError("database_unavailable", "Could not load calls.", 503);
+    return { calls: calls.data || [], notes: notes.data || [] };
+  }
+  /** Realtime: calls and owner alerts for this shop. Returns a stop function. */
+  function watchCalls(shopId, onChange) {
+    if (!client || !shopId) return () => {};
+    const channel = client.channel("kathai-calls-" + shopId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "calls", filter: "shop_id=eq." + shopId }, (change) => onChange("call", change))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "owner_notifications", filter: "shop_id=eq." + shopId }, (change) => onChange("note", change))
+      .subscribe();
+    return () => client.removeChannel(channel);
+  }
+  async function noteUrl(path) {
+    if (!client || !path) return null;
+    const { data, error } = await client.storage.from("voice-clips").createSignedUrl(path, 120);
+    return error ? null : data.signedUrl;
+  }
+
   K.api = {
-    init, authClient, signOut, stt, saveEntry,
+    init, authClient, signOut, stt, saveEntry, startCall, liveCalls, watchCalls, noteUrl,
     onSession(listener) { listeners.add(listener); },
     get DEMO_MODE() { return !session || Boolean(K.auth?.isDemo()); },
     get available() { return Boolean(client); },

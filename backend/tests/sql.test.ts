@@ -18,7 +18,7 @@ beforeAll(async () => {
     "create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);" +
     "create table storage.objects (bucket_id text, name text); alter table storage.objects enable row level security;",
   );
-  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql"]) {
+  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql", "005_bolna_calls.sql"]) {
     await db.exec(readFileSync(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [alice, bob]);
@@ -95,5 +95,58 @@ describe("KathAI migrations", () => {
     await db.query("update shops set settings = settings || '{\"callStart\":0,\"callEnd\":24,\"maxCallsPerWeek\":2}'::jsonb where id=$1", [shop]);
     await invoke((await info()).rows[0].revision);
     await expect(invoke((await info()).rows[0].revision)).rejects.toThrow(/weekly_call_limit/);
+  });
+
+  it("keeps customer dues in step with the ledger, first-in-first-out", async () => {
+    const row = () => db.query<{ balance: number; days: number; verify: boolean }>(
+      "select balance::float8 as balance, (now() at time zone 'Asia/Kolkata')::date - oldest_due_date as days, verify_payment as verify from customers where id=$1", [verma]);
+    const before = (await row()).rows[0];
+    expect(before.days).toBe(45);
+    await db.query("update customers set verify_payment = true where id=$1", [verma]);
+    await db.query("insert into ledger_entries (shop_id, type, customer_id, amount, source, confirmed_at) values ($1, 'payment', $2, 50, 'typed', now())", [shop, verma]);
+    const after = (await row()).rows[0];
+    expect(after.balance).toBe(before.balance - 50);
+    expect(after.verify).toBe(false);
+  });
+
+  it("plans eligible calls inside 10:00-19:00 IST, skips opted-out customers, and never duplicates", async () => {
+    await db.query("update customers set consent_call = true, phone = '9876543210', opted_out = false, open_dispute = false, last_call_at = null where shop_id = $1", [shop]);
+    await db.query("update calls set status = 'completed' where shop_id = $1", [shop]);
+    // a second customer 40 days overdue, so one can be excluded and one planned
+    const extra = (await db.query<{ id: string }>("insert into customers (shop_id, name, phone, consent_call) values ($1, 'Lakshmi Devi', '9876500001', true) returning id", [shop])).rows[0].id;
+    await db.query("insert into ledger_entries (shop_id, type, customer_id, amount, source, confirmed_at, created_at) values ($1, 'udhaar', $2, 300, 'typed', now() - interval '40 days', now() - interval '40 days')", [shop, extra]);
+    const eligible = (await db.query<{ id: string }>("select id from customers where shop_id=$1 and balance > 0 and oldest_due_date <= (now() at time zone 'Asia/Kolkata')::date - 30", [shop])).rows;
+    expect(eligible.length).toBeGreaterThan(1);
+    await db.query("update customers set opted_out = true where id = $1", [eligible[0].id]);
+    const morning = "date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' + interval '9 hours'";
+    const planned = (await db.query<{ n: number }>(`select public.kathai_plan_daily_calls(${morning}) as n`)).rows[0].n;
+    expect(planned).toBe(eligible.length - 1);
+    const slots = (await db.query<{ hour: number; customer_id: string }>(
+      "select extract(hour from scheduled_for at time zone 'Asia/Kolkata')::int as hour, customer_id from calls where status='scheduled' and shop_id=$1", [shop])).rows;
+    expect(slots.every((s) => s.hour >= 10 && s.hour < 19)).toBe(true);
+    expect(slots.some((s) => s.customer_id === eligible[0].id)).toBe(false);
+    expect((await db.query<{ n: number }>(`select public.kathai_plan_daily_calls(${morning}) as n`)).rows[0].n).toBe(0);
+  });
+
+  it("dispatches due calls only inside the call window", async () => {
+    const at = (hour: string) => `date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' + interval '${hour}'`;
+    expect((await db.query(`select * from public.kathai_claim_due_calls(${at("21 hours")}, 50)`)).rows).toHaveLength(0);
+    expect((await db.query(`select * from public.kathai_claim_due_calls(${at("9 hours 59 minutes")}, 50)`)).rows).toHaveLength(0);
+    const claimed = (await db.query<{ status: string }>(`select * from public.kathai_claim_due_calls(${at("19 hours")} - interval '1 minute', 50)`)).rows;
+    expect(claimed.length).toBeGreaterThan(0);
+    expect(claimed.every((c) => c.status === "dispatching")).toBe(true);
+  });
+
+  it("records Bolna webhook events idempotently and never moves a completed call backwards", async () => {
+    const callId = (await db.query<{ id: string }>("update calls set execution_id = 'exec-1', status = 'queued' where id = (select id from calls where shop_id=$1 limit 1) returning id", [shop])).rows[0].id;
+    const event = async (status: string, payload: object = {}) => (await db.query<{ r: { process: boolean; call: { status: string } } | null }>(
+      "select public.kathai_bolna_event('exec-1', $1, $2) as r", [status, JSON.stringify(payload)])).rows[0].r;
+    expect((await event("call-disconnected"))!.process).toBe(false);
+    expect((await event("completed", { retry_count: 1, telephony_data: { recording_url: "https://rec/1.mp3" } }))!.process).toBe(true);
+    expect((await event("completed"))!.process).toBe(false);
+    expect((await event("in-progress"))!.call.status).toBe("completed");
+    expect((await db.query("select status, retry_count, recording_url from calls where id=$1", [callId])).rows[0])
+      .toEqual({ status: "completed", retry_count: 1, recording_url: "https://rec/1.mp3" });
+    expect((await db.query<{ r: unknown }>("select public.kathai_bolna_event('unknown', 'completed', '{}') as r")).rows[0].r).toBeNull();
   });
 });
