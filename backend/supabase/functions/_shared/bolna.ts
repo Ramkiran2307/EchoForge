@@ -53,6 +53,7 @@ const FRIENDLY: Record<string, [number, string]> = {
   bolna_down: [502, "Bolna is not answering right now. The call was not placed; try again in a few minutes."],
   bolna_auth: [503, "Bolna rejected the API key. Check BOLNA_API_KEY in Supabase secrets."],
   bolna_rejected: [400, "Bolna did not accept this call."],
+  bolna_trial: [403, "Your Bolna account is on a trial plan, so it only calls phone numbers verified in the Bolna dashboard. Verify this number in Bolna (or upgrade the plan), or switch to test mode to call your own verified number."],
 };
 export function failure(code: keyof typeof FRIENDLY, detail?: string, retryAfter?: number): StartResult {
   const [httpStatus, message] = FRIENDLY[code];
@@ -104,6 +105,8 @@ export async function startBolnaCall(
   if (status === 429) return failure("rate_limited", undefined, Number(data?.retry_after_seconds) || 60);
   if (status === 401 || status === 403) return failure("bolna_auth");
   if (status >= 500 || status === 0) return failure("bolna_down");
+  // "Trial accounts can only make calls to verified phone numbers." is about the account, not the number's format.
+  if (/trial/i.test(message) || /verif/i.test(message)) return failure("bolna_trial");
   if (/phone|number|e\.?164/i.test(message)) return failure("invalid_phone");
   return failure("bolna_rejected", message);
 }
