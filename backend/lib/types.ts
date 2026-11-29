@@ -1,7 +1,7 @@
 export type PaymentType = "cash" | "upi" | "udhaar";
 export type EntryType = "sale" | "udhaar" | "payment" | "stock" | "price" | "customer";
 export type Intent = "sale" | "udhaar" | "payment" | "udhaar_or_payment" | "stock_in" | "price"
-  | "new_customer" | "balance" | "stock_query" | "plan" | "summary" | "call" | "cancel" | "undo" | "unknown";
+  | "new_customer" | "balance" | "stock_query" | "plan" | "summary" | "call" | "cancel" | "undo" | "set_phone" | "unknown";
 
 export interface Item {
   id: string;

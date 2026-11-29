@@ -413,15 +413,48 @@ function paymentType(toks: Token[]): PaymentType | null {
 /* ------------------------------------------------------------------------
    Parse one segment
    ------------------------------------------------------------------------ */
+
+/* Phone numbers said digit by digit: "nau aath saat chhe ...", "nine eight seven ...", "double five".
+   Returns the 10-digit number and the word positions it used, so they are not read as money. */
+const DIGIT_WORDS: Record<string, string> = { shunya: "0", sunya: "0", shoonya: "0", zero: "0", sunna: "0", oh: "0", ek: "1", one: "1", do: "2", two: "2", teen: "3", three: "3",
+  char: "4", chaar: "4", chār: "4", four: "4", paanch: "5", panch: "5", five: "5", chhe: "6", chhah: "6", che: "6", six: "6", saat: "7", sat: "7", seven: "7",
+  aath: "8", ath: "8", eight: "8", nau: "9", nine: "9" };
+function spokenPhone(words: string[]): { phone: string; used: number[] } | null {
+  let run = "", start = -1, used: number[] = [];
+  const close = () => {
+    const d = run.length === 12 && run.startsWith("91") ? run.slice(2) : run.length === 11 && run.startsWith("0") ? run.slice(1) : run;
+    return /^[6-9]\d{9}$/.test(d) ? { phone: d, used: used.slice() } : null;
+  };
+  for (let i = 0; i <= words.length; i++) {
+    const w = words[i];
+    if (w === "double" || w === "dabal" || w === "dubble") { const nx = DIGIT_WORDS[words[i + 1]] ?? (/^\d$/.test(words[i + 1] || "") ? words[i + 1] : null); if (nx) { if (start < 0) start = i; run += nx + nx; used.push(i, i + 1); i++; continue; } }
+    const d = w === undefined ? null : DIGIT_WORDS[w] ?? (/^\d{1,5}$/.test(w) ? w : null);
+    if (d !== null) { if (start < 0) start = i; run += d; used.push(i); continue; }
+    if (run.length >= 10) { const hit = close(); if (hit) return hit; }
+    run = ""; start = -1; used = [];
+  }
+  return null;
+}
+/** "+919876543210", "09876543210", "9876543210" -> "9876543210" */
+const phoneFromToken = (t: Token | undefined): string | null => {
+  const s = typeof t === "object" && t ? String((t as { n: number }).n) : typeof t === "string" ? t : "";
+  const d = s.replace(/^\+/, "");
+  if (!/^\d+$/.test(d)) return null;
+  const ten = d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
+  return /^\d{10}$/.test(ten) ? ten : null;
+};
+
 function parseSegment(text: string, state: Context) {
-  const toks = numberize(text.split(" ").filter(Boolean));
+  const words = text.split(" ").filter(Boolean);
+  const said = spokenPhone(words);
+  const toks = numberize(said ? words.filter((_, i) => !said.used.includes(i)) : words);
   const money = findAmountLines(toks);
   const { found, used } = findItems(toks, state.items, money.used);
   const unpriced = findUnpriced(toks, used);
   unpriced.used.forEach((i) => used.add(i));
   const cust = findCustomers(toks, state.customers, used);
   const nums = toks.flatMap((t, i) => (typeof t === "object" ? [{ n: t.n, i }] : []));
-  const phoneTok = toks.find((t) => typeof t === "string" && /^\d{10}$/.test(t)) || nums.find((x) => String(x.n).length === 10)?.n;
+  const phoneTok = said?.phone || toks.map(phoneFromToken).find(Boolean) || null;
   const items = found.map((h) => {
     const it = state.items.find((x) => x.id === h.id)!;
     const q = qtyFor(toks, h, it);
@@ -491,6 +524,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   const say = (...w: string[]) => has(t, ...w);
   if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && !p.extras.length && !p.unpriced.length && p.amount === null) intent = "cancel";
   else if ((say("naya", "nayi", "new") && say("khata", "account", "customer", "grahak")) || (say("khata") && hasTok(t, "BANADO"))) intent = "new_customer";
+  else if (p.phone && (ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length) intent = "set_phone";
   else if (say("call", "phone") && (say("karo", "lagao", "laga") || hasTok(t, "KARDO") || hasTok(t, "DEDO"))) intent = "call";
   else if (say("plan") || (say("aaj") && say("kya") && say("karna"))) intent = "plan";
   else if (say("hisaab", "summary", "report") || (say("aaj") && say("bikri", "bika", "sale"))) intent = "summary";

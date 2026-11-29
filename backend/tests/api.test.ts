@@ -78,6 +78,11 @@ async function fetchUpstream(input: string | URL | Request, init?: RequestInit) 
     if (route === "rpc/kathai_patch_shop") return json(null);
     if (route === "rpc/kathai_void_entry") return json({ ...receipt, voided_at: stamp });
     if (route === "rpc/kathai_set_consent") return json(true);
+    if (route === "customers") {
+      if (init?.method === "PATCH") return json([]);
+      const row = url.searchParams.get("id") === "eq." + customer ? { flags: ["wrong"] } : null;
+      return headers.get("Accept")?.includes("vnd.pgrst.object") ? (row ? json(row) : json({ code: "PGRST116", message: "no rows" }, 406)) : json(row ? [row] : []);
+    }
     if (url.pathname.startsWith("/storage/v1/object/sign/")) return json({ signedURL: "/object/sign/voice-clips/test?token=test" });
     if (url.pathname.startsWith("/storage/v1/object/voice-clips/")) return json({ Key: "voice-clips/test" });
   }
@@ -276,6 +281,16 @@ describe("authenticated API contracts", () => {
     expect(seen).toHaveLength(0);
     expect(await (await post(body, sign(body), "outbox?webhook=razorpay")).json()).toEqual({ received: true, recorded: true });
     expect(seen[0].body).toMatchObject({ p_shop: shop, p_request: entryId, p_amount: 3025, p_live: false, p_method: "upi" });
+  });
+
+  it("saves a customer phone number in any common form, clears a wrong-number mark, and rejects bad numbers", async () => {
+    const ok = await request("shop", { body: { customer_id: customer, phone: "+91 98765-43210" } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ saved: true, phone: "9876543210" });
+    expect([...seen].reverse().find(({ path, body }) => path === "/rest/v1/customers" && body)?.body).toEqual({ phone: "9876543210", flags: [] });
+    expect((await request("shop", { body: { customer_id: customer, phone: "12345" } })).status).toBe(400);
+    expect((await request("shop", { body: { customer_id: customer, phone: "5876543210" } })).status).toBe(400);
+    expect((await request("shop", { body: { customer_id: crypto.randomUUID(), phone: "9876543210" } })).status).toBe(404);
   });
 
   it("saves Telugu settings and answers a Telugu shop in Telugu script", async () => {

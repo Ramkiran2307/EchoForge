@@ -5,6 +5,17 @@ import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
 describe("Kirana rule parser", () => {
+  it("reads customer phone numbers: digits, +91, digit by digit, and never as money", () => {
+    const state = demo();
+    expect(understand("Ramesh ka number 98765 43210", state)).toMatchObject({ intent: "set_phone", phone: "9876543210", amount: null });
+    expect(understand("Ramesh ka phone +91 98765 43210", state)).toMatchObject({ intent: "set_phone", phone: "9876543210" });
+    expect(understand("Ramesh ka number nau aath saat chhe paanch chaar teen do ek shunya", state)).toMatchObject({ intent: "set_phone", phone: "9876543210", amount: null });
+    expect(understand("Ramesh ka number nine eight seven six five double four three two one", state)).toMatchObject({ phone: "9876544321" });
+    expect(understand("రమేష్ నంబర్ 98765 43210", state)).toMatchObject({ intent: "set_phone", phone: "9876543210" });
+    expect(understand("Pappu ka number 98765 43210", state)).toMatchObject({ intent: "set_phone", customer: { unknown: "Pappu" } });
+    expect(understand("naya khata Pappu 98765 43210", state)).toMatchObject({ intent: "new_customer", phone: "9876543210" });
+    expect(understand("Ramesh ko paanch sau udhaar", state)).toMatchObject({ intent: "udhaar", amount: 500, phone: null });
+  });
   it("keeps both Sharmas and disambiguates by area", () => {
     const state = demo();
     expect(understand("Sharma ji, do kilo atta, ek Fortune, udhaar", state).customer.ids.sort()).toEqual(["c2", "c3"]);

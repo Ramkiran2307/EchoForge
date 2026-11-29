@@ -367,3 +367,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .live-card__s { margin: 0; font-size: 14px; line-height: 1.45; }
 .live-card__f, .live-card__a { display: flex; flex-wrap: wrap; gap: 6px; }
 .live-card__a .bx { height: 32px; font-size: 11px; }
+
+/* customer phone number on the khata page */
+.ph-btn { margin-left: 8px; padding: 0 6px; height: 22px; border: 1px solid var(--line-strong); font-family: var(--f-mono); font-size: 11px; line-height: 20px; color: var(--ink-2); background: transparent; cursor: pointer; }
+.ph-btn:hover, .ph-btn:focus-visible { border-color: var(--sindoor); color: var(--sindoor); }
+.ph-btn--add { margin-left: 0; border-style: dashed; color: var(--sindoor-deep); text-transform: uppercase; }
+.ph-edit { display: inline-flex; gap: 6px; align-items: center; }
+.ph-edit input { height: 32px; width: 150px; padding: 0 10px; border: 1px solid var(--line-strong); background: transparent; color: inherit; font-family: var(--f-mono); font-size: 13px; }
+.ph-edit input:focus { outline: 2px solid var(--sindoor); outline-offset: 1px; }

@@ -52,6 +52,17 @@ export const shop = endpoint(["PATCH", "DELETE", "POST"], async (req) => {
     return { data: { deleted: true } };
   }
   if (req.method === "POST") {
+    if (data && typeof data === "object" && "phone" in data) {
+      const { customer_id, phone } = phoneInput.parse(data);
+      const found = await scope.db.from("customers").select("flags").eq("id", customer_id).eq("shop_id", scope.shopId).maybeSingle();
+      if (found.error) dbError(found.error);
+      if (!found.data) throw new ApiError(404, "customer_not_found", "Customer not found.");
+      // a new number clears an old "wrong number" mark
+      const flags = ((found.data.flags as string[] | null) ?? []).filter((flag) => flag !== "wrong");
+      const saved = await scope.db.from("customers").update({ phone, flags }).eq("id", customer_id).eq("shop_id", scope.shopId);
+      if (saved.error) dbError(saved.error);
+      return { data: { saved: true, phone } };
+    }
     const input = consentInput.parse(data);
     const result = await scope.db.rpc("kathai_set_consent", {
       p_shop: scope.shopId, p_customer: input.customer_id, p_channel: input.channel, p_allowed: input.allowed,
@@ -66,6 +77,12 @@ export const shop = endpoint(["PATCH", "DELETE", "POST"], async (req) => {
   return { data: { saved: true } };
 });
 
+/** An Indian mobile number in any common form ("+91 98765 43210", "09876543210") -> "9876543210". */
+const indianMobile = z.string().max(24).transform((raw) => {
+  const digits = raw.replace(/\D/g, "");
+  return digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.length === 11 && digits.startsWith("0") ? digits.slice(1) : digits;
+}).refine((digits) => /^[6-9]\d{9}$/.test(digits), "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.");
+const phoneInput = z.object({ customer_id: z.uuid(), phone: indianMobile });
 const consentInput = z.object({ customer_id: z.uuid(), channel: z.enum(["call", "whatsapp", "sms"]), allowed: z.boolean() });
 // The login screen needs the same two public values as any Supabase browser client.
 export const sessionConfig = endpoint("GET", () => {
