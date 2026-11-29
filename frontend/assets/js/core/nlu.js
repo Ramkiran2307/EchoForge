@@ -158,10 +158,16 @@
     [/\bdouble roti\b/g, " doubleroti "],
     // English counter speech ("Harsha took 200 on credit", "add Harsha to the khata") and Sarvam's spellings
     [/\bkatha\b|\bkhatha\b|\bkhaata\b|\bkhata book\b/g, " khata "],
-    [/\bon credit\b|\bon udhaar\b|\bborrowed\b|\bowes\b|\bto pay\b/g, " udhaar "],
-    [/\btook\b|\btaken\b|\bbought\b|\bpurchased\b/g, " liya "],
+    [/\bon credit\b|\bon udhaar\b|\bas credit\b|\bcredited\b|\bborrowed\b|\bowes\b|\bowe\b|\bto pay\b/g, " udhaar "],
+    [/\b(gave|give|given|giving)\b(?=.*\bto\b)/g, " udhaar "],          // "gave 200 to Kalpana" = credit given
+    [/\badd\b(?= \d)/g, " udhaar "],                                     // "add 200 to Kalpana's account"
+    [/\breceived\b|\brecieved\b|\bgot\b|\bcollected\b/g, " PAID "],  // "received 500 from Kalpana"
+    [/\bhow much\b/g, " kitna "],
+    [/\bbalance\b|\boutstanding\b|\bpending\b|\bdue\b/g, " baaki "],
+    [/\b(has|hass|had|have)\s+(too|tok|tuk|tooked)\b/g, " liya "],               // "Kalpana has too(k) 400"
+    [/\btook\b|\btaken\b|\bbought\b|\bpurchased\b|\btooked\b/g, " liya "],
     [/\bpaid\b|\bgave back\b|\breturned\b|\bgave\b/g, " PAID "],
-    [/\b(add|create|open|start|make)\b(?= .*\b(khata|account)\b)/g, " naya "],
+    [/\b(add|create|open|start|make)\b(?! \d)(?= .*\b(khata|account)\b)/g, " naya "],
     [/\bkholo\b|\bkhol\b|\bbanao\b|\bbana\b/g, " BANADO "],
   ];
   function normalize(raw, lang) {
@@ -170,6 +176,7 @@
     t = t.replace(/(\d),(?=\d{2,3}\b)/g, "$1");           // 2,300 → 2300
     t = t.replace(/(\d)\s+(?=\d{3,}\b)/g, "$1");           // 98765 43210 → 9876543210
     t = t.replace(/(\d+)\s*(kg|g|gm|ml|l)\b/g, "$1 $2");
+    t = t.replace(/([a-z])['’]s\b/g, "$1 ka");             // Kalpana's -> kalpana ka
     t = t.replace(/[.,!?;:"“”'()\[\]…|]/g, " ").replace(/-/g, " ");
     PHRASES.forEach(([re, rep]) => { t = t.replace(re, rep); });
     return t.replace(/\s+/g, " ").trim();
@@ -315,6 +322,8 @@
   /* "pichli entry galat thi", "last entry hatao", "undo", "చివరి ఎంట్రీ తప్పు" -> remove the last entry */
   const UNDO = /\bundo\b|\b(pichli|pichhli|pichhali|pichla|pichle|last|previous|aakhri|akhri|chivari)\b.*\bentr(y|i|ee|ies)\b.*\b(CORRECT|CANCEL|cancel|hatao|hata|hatado|delete|mitao|mita|remove|wrong)\b|\b(delete|remove|cancel|hatao|undo)\b.*\b(last|pichli|previous|chivari)\b.*\bentr(y|i|ee)\b|\b(CORRECT|wrong)\s+entr(y|i|ee)\b/;
 
+  /** money words that look like items ("mile" ~ milk): never an item */
+  const NOT_ITEM = new Set(["mile", "mila", "mili", "diye", "diya", "liya", "liye", "udhaar", "baaki", "kitna", "bacha", "cash", "upi"]);
   function findItems(toks, items, reserved = new Set()) {
     const found = [];
     const used = new Set(reserved);
@@ -324,7 +333,7 @@
     aliasList.sort((a, b) => b.words.length - a.words.length);
     for (const { it, words } of aliasList) {
       for (let i = 0; i <= toks.length - words.length; i++) {
-        if ([...Array(words.length).keys()].some((k) => used.has(i + k) || typeof toks[i + k] !== "string" || STOP.has(toks[i + k]) || /^[A-Z]+$/.test(toks[i + k]))) continue;
+        if ([...Array(words.length).keys()].some((k) => used.has(i + k) || typeof toks[i + k] !== "string" || STOP.has(toks[i + k]) || NOT_ITEM.has(toks[i + k]) || /^[A-Z]+$/.test(toks[i + k]))) continue;
         let score = 1;
         for (let k = 0; k < words.length; k++) { const s = similar(toks[i + k], words[k]); if (!s) { score = 0; break; } score = Math.min(score, s); }
         if (score) {
@@ -364,6 +373,7 @@
       const nameParts = c.name.toLowerCase().split(" ");
       words.forEach((w, i) => {
         if (!w) return;
+        if (EN_STOP.has(w)) { if (nameParts.concat(c.aliases).includes(w)) { score += 1; hits.push(i); } return; }   // "has" is not "Hass"
         let best = 0;
         nameParts.concat(c.aliases).forEach((a) => { if (!a.includes(" ")) best = Math.max(best, similar(w, a)); });
         if (best) {
@@ -383,15 +393,28 @@
   /** "Aman mujhse…", "హేమంత్ నా దగ్గర…" (naa = my): the name sits before "from me". */
   const FROM_ME = ["mujhse", "mujhe", "humse", "hamse", "mera", "mere", "meri", "naa", "liya", "liye", "PAID", "udhaar"];
   /** An unknown name: a capitalisable word sitting before ko / ne / ji / ka. */
+  const EN_STOP = new Set(["i", "me", "my", "we", "us", "you", "he", "she", "it", "they", "him", "her", "write", "add", "give", "gave", "sold", "the", "a", "an", "have", "has", "had", "is", "was", "are", "please", "items", "item", "worth", "amount", "did", "does", "do", "how", "what", "much", "number", "customer", "new", "account", "from", "to", "for", "of", "with", "and", "today", "rs", "baaki", "mile", "kitna", "hass", "his", "too", "its", "our", "your", "their", "them", "this", "that", "these", "those", "will", "would", "can", "could", "should", "be", "been", "am", "not", "yes", "okay", "see", "also", "just", "now", "then", "there", "here", "some", "any", "all", "items", "thing", "things", "packet", "rupees"]);
   function unknownName(toks, itemUsed) {
     for (let i = 0; i < toks.length - 1; i++) {
       const w = toks[i], nx = toks[i + 1];
-      if (typeof w !== "string" || itemUsed.has(i) || STOP.has(w) || /^[A-Z]+$/.test(w) || QTY_UNITS[w]) continue;
-      if (["ko", "ne", "ji", "ka", "ki", "ke", ...FROM_ME].includes(nx) && w.length > 2 && !KEYWORDS.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
+      if (typeof w !== "string" || itemUsed.has(i) || STOP.has(w) || EN_STOP.has(w) || /^[A-Z]+$/.test(w) || QTY_UNITS[w]) continue;
+      if (["ko", "ne", "ji", "ka", "ki", "ke"].includes(nx) && w.length > 2 && !KEYWORDS.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
+    }
+    // English: "credited 200 to Kalpana", "received 500 from Kalpana", "udhaar for Kalpana"
+    for (let i = 1; i < toks.length; i++) {
+      const w = toks[i];
+      if (["to", "for", "from"].includes(toks[i - 1]) && typeof w === "string" && !itemUsed.has(i) && /^[a-z]{3,}$/.test(w) && !STOP.has(w) && !EN_STOP.has(w) && !KEYWORDS.has(w) && !QTY_UNITS[w]) return w.charAt(0).toUpperCase() + w.slice(1);
+    }
+    // "Aman mujhse…", "Harsha took 200", "Kalpana has took 400" (filler words may sit between)
+    for (let i = 0; i < toks.length - 1; i++) {
+      const w = toks[i];
+      if (typeof w !== "string" || itemUsed.has(i) || STOP.has(w) || EN_STOP.has(w) || /^[A-Z]+$/.test(w) || QTY_UNITS[w] || w.length < 3 || KEYWORDS.has(w) || !/^[a-z]+$/.test(w)) continue;
+      let j = i + 1; while (j < toks.length && j <= i + 2 && typeof toks[j] === "string" && EN_STOP.has(toks[j])) j++;
+      if (FROM_ME.includes(toks[j])) return w.charAt(0).toUpperCase() + w.slice(1);
     }
     // Telugu has no "ne": "హేమంత్ వంద రూపాయలు అరువు" = a name first, then the amount
     const w = toks[0], nx = toks[1];
-    if (typeof w === "string" && !itemUsed.has(0) && nx && typeof nx === "object" && !STOP.has(w) && !KEYWORDS.has(w) && !QTY_UNITS[w] && w.length > 2
+    if (typeof w === "string" && !itemUsed.has(0) && nx && typeof nx === "object" && !STOP.has(w) && !EN_STOP.has(w) && !KEYWORDS.has(w) && !QTY_UNITS[w] && w.length > 2
       && /^[a-z]+$/.test(w) && has(toks, "udhaar", "diye", "liya", "liye", "mile", "mila")) return w.charAt(0).toUpperCase() + w.slice(1);
     return null;
   }
@@ -538,6 +561,7 @@
     else if (say("plan") || (say("aaj") && say("kya") && say("karna"))) intent = "plan";
     else if (say("hisaab", "summary", "report") || (say("aaj") && say("bikri", "bika", "sale"))) intent = "summary";
     else if (say("kitna", "kitne") && say("baaki", "baki", "dena", "udhaar") && (ids.length || p.unknown)) intent = "balance";
+    else if (say("baaki") && p.amount === null && !p.items.length && !p.extras.length && (ids.length || p.unknown)) intent = "balance";
     else if (say("kitna", "kitne") && say("bacha", "stock", "hai") && p.items.length) intent = "stock_query";
     else if (p.items.length === 1 && (p.amount !== null || p.items[0].explicit) && (hasTok(t, "KARDO") || say("rate", "daam", "price", "bhav", "keemat")) && !ids.length) { intent = "price"; if (p.amount === null) p.amount = p.items[0].qty; }
     else if (p.items.length && (say("aaya", "aaye", "aayi", "maal", "kharida", "kharide", "purchase", "mangaya", "stock") || (say("aa") && say("gaya", "gaye")))) intent = "stock_in";
@@ -545,6 +569,7 @@
     else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length && p.amount !== null && p.payType === "udhaar" && hasTok(t, "PAID")) intent = "udhaar_or_payment";
     else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
     else if (p.items.length || p.extras.length || p.unpriced.length) intent = "sale";
+    else if ((ids.length || p.unknown) && p.amount !== null && !p.payType && !p.items.length && say("liya", "liye", "lia") && !say("se", "from")) intent = "udhaar";   // "Kalpana took 400"
     else if ((ids.length || p.unknown) && p.amount !== null) intent = p.payType === "udhaar" ? "udhaar" : p.payType ? "payment" : "udhaar_or_payment";
     else if ((ids.length || p.unknown) && p.payType === "udhaar") intent = "udhaar";
 

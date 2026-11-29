@@ -5,6 +5,35 @@ import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
 describe("Kirana rule parser", () => {
+  it("never matches filler words like \"has\" to a customer, and prefers the name after to/for/from", () => {
+    const state = demo();
+    state.customers.push({ ...state.customers[0], id: "hx", name: "Hass", short: "Hass ji", aliases: ["hass"] });
+    expect(understand("kalpana has too 400 rupees", state)).toMatchObject({ intent: "udhaar", amount: 400, customer: { ids: [], unknown: "Kalpana" } });
+    expect(understand("Kalpana took 400", state)).toMatchObject({ intent: "udhaar", amount: 400, customer: { ids: [], unknown: "Kalpana" } });
+    expect(understand("i have credited an amount of 300 to sharma he has took a salt packet", state).customer).toMatchObject({ unknown: null });
+    expect(understand("credited 300 to Pappu he has took salt", state)).toMatchObject({ payment_type: "udhaar", customer: { ids: [], unknown: "Pappu" } });
+    expect(understand("Hass ko 100 udhaar", state)).toMatchObject({ intent: "udhaar", customer: { ids: ["hx"] } });   // an exact name still works
+    expect(understand("Ramesh se 300 liye", state).intent).not.toBe("udhaar");                                     // took FROM Ramesh = received
+  });
+  it("understands everyday English credit, payment and balance sentences", () => {
+    const state = demo();
+    const u = (t: string) => understand(t, state);
+    expect(u("i have credited an amount of 200 to kalpana")).toMatchObject({ intent: "udhaar", amount: 200, customer: { unknown: "Kalpana" } });
+    expect(u("I gave 200 on credit to Kalpana")).toMatchObject({ intent: "udhaar", amount: 200, customer: { unknown: "Kalpana" } });
+    expect(u("add 200 to Kalpana's account")).toMatchObject({ intent: "udhaar", amount: 200, customer: { unknown: "Kalpana" } });
+    expect(u("write 200 udhaar for Kalpana")).toMatchObject({ intent: "udhaar", customer: { unknown: "Kalpana" } });
+    expect(u("received 500 from Kalpana")).toMatchObject({ intent: "payment", amount: 500, items: [] });
+    expect(u("Ramesh gave 400")).toMatchObject({ intent: "payment", amount: 400 });
+    expect(u("how much does Kalpana owe")).toMatchObject({ intent: "balance", customer: { unknown: "Kalpana" } });
+    expect(u("what is Ramesh's balance")).toMatchObject({ intent: "balance" });
+    expect(u("Kalpana's number is 9876543210")).toMatchObject({ intent: "set_phone", phone: "9876543210" });
+  });
+
+  it("reads \"mile\" as money received, never as milk", () => {
+    const state = demo();
+    expect(understand("Ramesh se 300 mile", state)).toMatchObject({ intent: "payment", amount: 300, items: [] });
+    expect(understand("do litre doodh cash", state).items).toEqual([expect.objectContaining({ id: "milk", qty: 2 })]);
+  });
   it("understands English counter speech and never takes a whole sentence as a name", () => {
     const state = demo();
     expect(understand("Add Harsha Into Katha He Had Took.", state)).toMatchObject({ intent: "new_customer", name: "Harsha" });
