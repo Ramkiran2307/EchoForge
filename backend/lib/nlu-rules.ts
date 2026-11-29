@@ -161,7 +161,8 @@ const PHRASES: [RegExp, string][] = [
   [/\b(has|hass|had|have)\s+(too|tok|tuk|tooked)\b/g, " liya "],               // "Kalpana has too(k) 400"
   [/\btook\b|\btaken\b|\bbought\b|\bpurchased\b|\btooked\b/g, " liya "],
   [/\bpaid\b|\bgave back\b|\breturned\b|\bgave\b/g, " PAID "],
-  [/\b(add|create|open|start|make)\b(?! \d)(?= .*\b(khata|account)\b)/g, " naya "],
+  [/\b(add|create|open|start|make)\b(?! \d)(?= .*\b(khata|account)\b)/g, " OPENKHATA "],
+  [/\b(will|would|shall)? ?pay (it )?later\b|\bbaad (mein|me) (dega|degi|denge|de dega)\b/g, " udhaar "],   // "he will pay later"
   [/\bkholo\b|\bkhol\b|\bbanao\b|\bbana\b/g, " BANADO "],
 ];
 export function normalize(raw: string, lang?: string) {
@@ -171,6 +172,7 @@ export function normalize(raw: string, lang?: string) {
   t = t.replace(/(\d)\s+(?=\d{3,}\b)/g, "$1");           // 98765 43210 → 9876543210
   t = t.replace(/(\d+)\s*(kg|g|gm|ml|l)\b/g, "$1 $2");
   t = t.replace(/([a-z])['’]s\b/g, "$1 ka");             // Kalpana's -> kalpana ka
+  t = t.replace(/(\d+ (?:kg|g|gm|ml|l|litre|liter|litres|packet|packets|dozen|pc|pcs|piece|pieces|bottle|bottles)) of\b/g, "$1");   // 2 kg of rice
   t = t.replace(/(?<!\d)\.|\.(?!\d)/g, " ").replace(/[,!?;:"“”'()\[\]…|]/g, " ").replace(/-/g, " ");
   PHRASES.forEach(([re, rep]) => { t = t.replace(re, rep); });
   return t.replace(/\s+/g, " ").trim();
@@ -305,7 +307,7 @@ function findUnpriced(toks: Token[], used: Set<number>) {
     let j = i + 2;
     while (j < toks.length && words.length < 3) {
       const w = toks[j];
-      if (typeof w !== "string" || used.has(j) || /^[A-Z]+$/.test(w) || STOP.has(w) || VERBS.has(w) || KEYWORDS.has(w) || QTY_UNITS[w] || MONEY_WORDS.has(w)) break;
+      if (typeof w !== "string" || used.has(j) || /^[A-Z]+$/.test(w) || STOP.has(w) || VERBS.has(w) || KEYWORDS.has(w) || QTY_UNITS[w] || MONEY_WORDS.has(w) || EN_STOP.has(w)) break;
       words.push(w); j++;
     }
     if (!words.length) continue;
@@ -499,14 +501,25 @@ function parseSegment(text: string, state: Context) {
     if (typeof toks[i] === "object" && toks[i + 1] === "ka" && ["carton", "box", "peti", "dabba"].includes(word(toks[i + 2]))) { packSize = number(toks[i]); qtyIdx.add(i); }
     if (["carton", "box", "peti"].includes(word(toks[i])) && toks[i + 1] === "mein" && typeof toks[i + 2] === "object") { packSize = number(toks[i + 2]); qtyIdx.add(i + 2); }
   }
-  const loose = nums.filter((x) => !qtyIdx.has(x.i) && String(x.n).length !== 10).map((x) => x.n);
+  const loose = nums.filter((x) => !qtyIdx.has(x.i) && !phoneFromToken(toks[x.i])).map((x) => x.n);
+  // "2 kg rice for 2000": one item without a price + one amount -> that amount is the item's price
+  let priced = unpriced.lines.length === 1 && loose.length === 1 && !items.length && !money.lines.length
+    ? { name: unpriced.lines[0].label, amount: loose[0], replaced: false } : null;
+  // "2 kg rice for 2000" for a listed item: the stated price wins over the list price
+  if (!priced && items.length === 1 && !unpriced.lines.length && !money.lines.length && loose.length === 1 && toks.some((w) => ["for", "worth"].includes(word(w)))) {
+    const it = state.items.find((x) => x.id === items[0].id);
+    if (it) {
+      const short = it.name.replace(/ \d.*$/, "");
+      priced = { name: it.unit === "kg" ? `${items[0].qty} kg ${short}` : `${items[0].qty} ${short}`, amount: loose[0], replaced: false };
+    }
+  }
   return {
-    toks, items, packSize,
-    extras: money.lines.map((l) => ({ name: l.name, amount: l.amount, replaced: false })),
-    unpriced: unpriced.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, label: l.label })),
+    toks, items: priced && items.length ? [] : items, packSize,
+    extras: priced ? [priced] : money.lines.map((l) => ({ name: l.name, amount: l.amount, replaced: false })),
+    unpriced: priced ? [] : unpriced.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, label: l.label })),
     customerIds: cust.matches, custScore: cust.score || 0,
     unknown: cust.matches.length ? null : unknownName(toks, used),
-    amount: loose.length ? loose[loose.length - 1] : null,
+    amount: priced ? null : loose.length ? loose[loose.length - 1] : null,
     payType: paymentType(toks),
     phone: phoneTok ? String(phoneTok) : null,
     area: findArea(toks),
@@ -553,7 +566,8 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   let intent: Intent = "unknown";
   const say = (...w: string[]) => has(t, ...w);
   if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && !p.extras.length && !p.unpriced.length && p.amount === null) intent = "cancel";
-  else if ((say("naya", "nayi", "new") && say("khata", "account", "customer", "grahak")) || (say("khata") && hasTok(t, "BANADO"))) intent = "new_customer";
+  else if ((say("naya", "nayi", "new") && say("khata", "account", "customer", "grahak")) || (say("khata") && hasTok(t, "BANADO"))
+    || (hasTok(t, "OPENKHATA") && say("khata", "account") && p.amount === null && !p.items.length && !p.extras.length && !p.unpriced.length)) intent = "new_customer";
   else if (p.phone && (ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length) intent = "set_phone";
   else if (say("call", "phone") && (say("karo", "lagao", "laga") || hasTok(t, "KARDO") || hasTok(t, "DEDO"))) intent = "call";
   else if (say("plan") || (say("aaj") && say("kya") && say("karna"))) intent = "plan";
@@ -609,7 +623,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   return out;
 }
 
-const NAME_FILLER = new Set(["into", "in", "to", "for", "of", "the", "a", "an", "he", "she", "they", "had", "has", "have", "is", "was", "please", "my", "his", "her", "name", "naam", "mera", "uska", "iska", "liya", "liye", "PAID", "udhaar", "naya", "nayi", "new", "khata", "account", "customer", "grahak", "BANADO", "ka", "ki", "ke", "ko", "ne", "hai", "ji", "bhi", "aur", "and", "add", "create", "open"]);
+const NAME_FILLER = new Set(["OPENKHATA", "into", "in", "to", "for", "of", "the", "a", "an", "he", "she", "they", "had", "has", "have", "is", "was", "please", "my", "his", "her", "name", "naam", "mera", "uska", "iska", "liya", "liye", "PAID", "udhaar", "naya", "nayi", "new", "khata", "account", "customer", "grahak", "BANADO", "ka", "ki", "ke", "ko", "ne", "hai", "ji", "bhi", "aur", "and", "add", "create", "open"]);
 function extractName(norm: string) {
   // "naya khata ramesh verma 9876543210 gali 4" → words after khata; "add harsha into khata" → before it
   const w = norm.split(" ");

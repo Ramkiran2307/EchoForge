@@ -5,6 +5,19 @@ import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
 describe("Kirana rule parser", () => {
+  it("records the money when asked to \"add it in the khata\", and uses the price the shopkeeper says", () => {
+    const state = demo();
+    const ram = understand("Ram has taken 2 kg of rice for ₹2,000. He hasn't credited the amount, so he has said he will pay later. Could you add it in the KHATA?", state);
+    expect(ram).toMatchObject({ intent: "sale", payment_type: "udhaar", customer: { unknown: "Ram" }, items: [], extras: [{ name: "2 kg Rice", amount: 2000 }] });
+    expect(understand("Ram has taken 2000 rupees, add it in the khata", state)).toMatchObject({ intent: "udhaar", amount: 2000 });
+    expect(understand("Add Harsha into khata", state)).toMatchObject({ intent: "new_customer", name: "Harsha" });   // no money: a new khata
+    expect(understand("Ram will pay later for 500", state)).toMatchObject({ intent: "udhaar", amount: 500 });
+    // an empty shop (no item list): the stated price is used, no "kitne ka?" question
+    const empty = { ...state, items: [] };
+    expect(understand("Ram has taken 2 kg of rice for 2000", empty)).toMatchObject({ extras: [{ name: "2 kg Rice", amount: 2000 }], unpriced: [] });
+    // without "for", the list price is used as before
+    expect(understand("Ramesh ko do kilo atta udhaar", state).items).toEqual([expect.objectContaining({ id: "atta", qty: 2 })]);
+  });
   it("never matches filler words like \"has\" to a customer, and prefers the name after to/for/from", () => {
     const state = demo();
     state.customers.push({ ...state.customers[0], id: "hx", name: "Hass", short: "Hass ji", aliases: ["hass"] });
