@@ -408,6 +408,44 @@
         $$("[data-sort]", root).forEach((b) => b.addEventListener("click", () => { ui.khataSort = b.dataset.sort; render(); }));
         $("#khNew", root).addEventListener("click", () => runText("Naya khata, ", { prefillOnly: true }));
         bindPlays(root);
+        $("[data-act=rename]", root)?.addEventListener("click", () => { ui.renameEdit = ui.khataSel; ui.removeArm = null; render(); setTimeout(() => { const i = $("[data-rename-form] input"); if (i) { i.focus(); i.select(); } }, 0); });
+        $("[data-rename-cancel]", root)?.addEventListener("click", () => { ui.renameEdit = null; render(); });
+        $("[data-rename-form]", root)?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const c = cust(ui.khataSel), raw = e.currentTarget.querySelector("input").value.replace(/\s+/g, " ").trim();
+          if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,59}$/u.test(raw)) return toast(T("Naam sahi nahi", "Not a valid name", "పేరు సరిగా లేదు", "नाम सही नहीं"), T("Sirf akshar likhiye (2 se 60).", "Use letters only (2 to 60).", "అక్షరాలు మాత్రమే (2 నుండి 60).", "सिर्फ़ अक्षर लिखिए (2 से 60)।"), "warn");
+          const name = raw.split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+          if (name === c.name) { ui.renameEdit = null; return render(); }
+          const btn = e.currentTarget.querySelector("button[type=submit]"); btn.disabled = true;
+          if (API.DEMO_MODE) {
+            const lower = name.toLowerCase();
+            Object.assign(c, { name, short: name.split(" ")[0] + " ji", aliases: [...new Set([...lower.split(" "), lower])] }); store.save();
+          } else {
+            try { await API.renameCustomer(c.id, name); await syncAfterSave(); }
+            catch (error) { btn.disabled = false; return apiError(error); }
+          }
+          ui.renameEdit = null;
+          toast(T("Naam badal gaya", "Name changed", "పేరు మార్చబడింది", "नाम बदल गया"), name); render();
+        });
+        $("[data-act=remove]", root)?.addEventListener("click", async (e) => {
+          const c = cust(ui.khataSel), btn = e.currentTarget;
+          if (S.ledger.some((x) => x.customerId === c.id && x.type !== "customer" && !x.voided)) {   // same rule as the server: any live entry
+            ui.removeArm = null;
+            return toast(T("Khata mein entries hain", "This khata has entries", "ఈ ఖాతాలో ఎంట్రీలు ఉన్నాయి", "खाते में एंट्री हैं"), T("Pehle har entry 'Galat' se hataiye, ya naam badal dijiye. Paison ka hisaab kabhi chhupaya nahi jaata.", "Remove each entry with 'Wrong' first, or rename the khata. Money history is never hidden.", "ముందు ప్రతి ఎంట్రీని 'తప్పు' తో తీసేయండి, లేదా పేరు మార్చండి. డబ్బు లెక్క ఎప్పుడూ దాచబడదు.", "पहले हर एंट्री 'गलत' से हटाइए, या नाम बदल दीजिए। पैसों का हिसाब कभी छुपाया नहीं जाता।"), "warn");
+          }
+          if (ui.removeArm !== c.id) { ui.removeArm = c.id; render(); setTimeout(() => { if (ui.removeArm === c.id) { ui.removeArm = null; render(); } }, 5000); return; }
+          btn.disabled = true;
+          if (API.DEMO_MODE) {
+            S.customers = S.customers.filter((x) => x.id !== c.id);
+            S.ledger = S.ledger.filter((x) => x.customerId !== c.id); store.save();
+          } else {
+            try { await API.removeCustomer(c.id); await syncAfterSave(); }
+            catch (error) { btn.disabled = false; ui.removeArm = null; return apiError(error); }
+          }
+          ui.removeArm = null; ui.khataSel = null;
+          toast(T("Khata hata diya", "Khata deleted", "ఖాతా తీసేశాం", "खाता हटा दिया"), c.name);
+          location.hash = "#khata"; render();
+        });
         $("[data-act=phone]", root)?.addEventListener("click", () => { ui.phoneEdit = ui.khataSel; render(); setTimeout(() => $("[data-phone-form] input")?.focus(), 0); });
         $("[data-phone-cancel]", root)?.addEventListener("click", () => { ui.phoneEdit = null; render(); });
         $("[data-phone-form]", root)?.addEventListener("submit", async (e) => {
@@ -714,7 +752,10 @@
     }).join("");
     return `
       <div class="kh__head">
-        <div><span class="label label--muted">Khata · ${esc(c.id)}</span><h2 class="h-lg" style="margin-top:8px">${esc(c.name)}</h2>
+        <div><span class="label label--muted">Khata · ${esc(c.id)}</span>${ui.renameEdit === c.id
+            ? `<form class="ph-edit ph-edit--name" data-rename-form style="margin-top:8px"><input type="text" maxlength="60" autocomplete="off" aria-label="${esc(T("Naya naam", "New name", "కొత్త పేరు", "नया नाम"))}" value="${esc(c.name)}"><button class="bx" type="submit"><span>${U("Save")}</span></button><button class="bx" type="button" data-rename-cancel aria-label="Cancel"><span>✕</span></button></form>`
+            : `<h2 class="h-lg" style="margin-top:8px">${esc(c.name)}</h2>`}
+          <div class="kh__tools"><button class="ph-btn" data-act="rename" type="button">✎ ${esc(T("Naam badlo", "Rename", "పేరు మార్చు", "नाम बदलो"))}</button><button class="ph-btn ph-btn--danger ${ui.removeArm === c.id ? "is-armed" : ""}" data-act="remove" type="button">${esc(ui.removeArm === c.id ? T("Pakka? Dobara dabaiye", "Sure? Tap again", "ఖచ్చితమా? మళ్ళీ నొక్కండి", "पक्का? दोबारा दबाइए") : T("Khata hatao", "Delete khata", "ఖాతా తీసేయి", "खाता हटाओ"))}</button></div>
           <div class="kh__meta"><span class="label">${esc(c.area)}</span>${ui.phoneEdit === c.id
             ? `<form class="ph-edit" data-phone-form><input type="tel" inputmode="tel" maxlength="16" placeholder="98765 43210" aria-label="Phone number" value="${esc(c.phone || "")}"><button class="bx" type="submit"><span>${U("Save")}</span></button><button class="bx" type="button" data-phone-cancel aria-label="Cancel"><span>✕</span></button></form>`
             : c.phone ? `<span class="label">${esc(fmtPhone(c.phone))}<button class="ph-btn" data-act="phone" type="button" aria-label="Change number" title="Change number">✎</button></span>`

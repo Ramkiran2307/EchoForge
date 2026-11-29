@@ -111,7 +111,13 @@ export async function readState({ db, shopId }: Scope): Promise<State> {
   const { data, error } = await db.rpc("kathai_state", { p_shop: shopId });
   if (error) dbError(error);
   if (!data) throw new ApiError(404, "shop_missing", "Shop not found.");
-  const { shop, items, customers, ledger, calls, outbox } = data as StateRow;
+  const { shop, items, customers: allCustomers, ledger: allLedger, calls: allCalls, outbox: allOutbox } = data as StateRow;
+  // a deleted khata is hidden, never erased (its rows stay so nothing that points at it breaks)
+  const removed = new Set(allCustomers.filter((row) => (row.flags ?? []).includes("removed")).map((row) => row.id));
+  const customers = allCustomers.filter((row) => !removed.has(row.id));
+  const ledger = allLedger.filter((row) => !row.customer_id || !removed.has(row.customer_id));
+  const calls = allCalls.filter((row) => !removed.has(row.customer_id));
+  const outbox = allOutbox.filter((row) => !removed.has(row.customer_id));
   return {
     shopId, revision: Number(shop.revision),
     store: { name: shop.name, owner: shop.owner_name || "", area: shop.area || "", upi: shop.upi_id || "" },
@@ -128,5 +134,5 @@ export async function readLexicon({ db, shopId }: Scope) {
   if (error) dbError(error);
   if (!data) throw new ApiError(404, "shop_missing", "Shop not found.");
   const { shop, items, customers } = data as StateRow;
-  return { settings: { ...defaults, ...shop.settings }, items: items.map(mapItem), customers: customers.map(mapCustomer) };
+  return { settings: { ...defaults, ...shop.settings }, items: items.map(mapItem), customers: customers.filter((row) => !(row.flags ?? []).includes("removed")).map(mapCustomer) };
 }

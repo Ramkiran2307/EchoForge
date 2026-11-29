@@ -206,6 +206,8 @@
     paymentLink: (customer_id) => request("outbox", { method: "POST", data: { customer_id, kind: "payment_link", send_sms: false } }),
     patchShop: (data) => request("shop", { method: "PATCH", data }),
     removeEntry: (entryId, revision) => request("entries", { method: "PATCH", data: { entry_id: entryId, confirmed: true, revision } }),
+    renameCustomer: (customer_id, name) => request("shop", { method: "POST", data: { customer_id, name } }),
+    removeCustomer: (customer_id) => request("shop", { method: "POST", data: { customer_id, remove: true } }),
     setPhone: (customer_id, phone) => request("shop", { method: "POST", data: { customer_id, phone } }),
     consent: (customer_id, channel, allowed) => request("shop", { method: "POST", data: { customer_id, channel, allowed } }),
     deleteShop: () => request("shop", { method: "DELETE", data: { confirm: "DELETE" } }),

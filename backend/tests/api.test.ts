@@ -23,6 +23,7 @@ const customer = "33333333-3333-4333-8333-333333333333";
 const atta = "44444444-4444-4444-8444-444444444444";
 const clipId = "55555555-5555-4555-8555-555555555555";
 const entryId = "66666666-6666-4666-8666-666666666666";
+const spare = "77777777-7777-4777-8777-777777777777";   // a khata with no live entries
 const Supabase = "https://kathai.example.test";
 const razorpayLink = { id: "plink_Test", short_url: "https://rzp.io/rzp/Example", reference_id: entryId, amount: 3025, currency: "INR" };
 const stamp = new Date(Date.now() - 45 * 86400000).toISOString();
@@ -59,7 +60,8 @@ async function fetchUpstream(input: string | URL | Request, init?: RequestInit) 
     if (route === "shops" && init?.method !== "DELETE") return json([{ id: shop, deleting: false }]);
     if (route === "rpc/kathai_rate_limit") return json(!cap);
     if (route === "rpc/kathai_state") return json(mockState);
-    if (route === "ledger_entries") return json([]);
+    // the main customer still has a live entry; the spare khata has none
+    if (route === "ledger_entries") return json(url.searchParams.get("customer_id") === "eq." + customer ? [{ id: entryId }] : []);
     if (route === "rpc/kathai_commit_entry") {
       const args = body as { p_plan: { entry: { amount: number; items: object[] } } };
       return json({ ...receipt, id: crypto.randomUUID(), type: "sale", pay_type: "cash", customer_id: null,
@@ -79,8 +81,12 @@ async function fetchUpstream(input: string | URL | Request, init?: RequestInit) 
     if (route === "rpc/kathai_void_entry") return json({ ...receipt, voided_at: stamp });
     if (route === "rpc/kathai_set_consent") return json(true);
     if (route === "customers") {
-      if (init?.method === "PATCH") return json([]);
-      const row = url.searchParams.get("id") === "eq." + customer ? { flags: ["wrong"] } : null;
+      const id = url.searchParams.get("id");
+      if (init?.method === "PATCH") {
+        const hit = id === "eq." + customer || id === "eq." + spare ? { id: id.slice(3) } : null;
+        return headers.get("Accept")?.includes("vnd.pgrst.object") ? (hit ? json(hit) : json({ code: "PGRST116", message: "no rows" }, 406)) : json(hit ? [hit] : []);
+      }
+      const row = id === "eq." + customer ? { flags: ["wrong"] } : id === "eq." + spare ? { flags: [] } : null;
       return headers.get("Accept")?.includes("vnd.pgrst.object") ? (row ? json(row) : json({ code: "PGRST116", message: "no rows" }, 406)) : json(row ? [row] : []);
     }
     if (url.pathname.startsWith("/storage/v1/object/sign/")) return json({ signedURL: "/object/sign/voice-clips/test?token=test" });
@@ -291,6 +297,42 @@ describe("authenticated API contracts", () => {
     expect((await request("shop", { body: { customer_id: customer, phone: "12345" } })).status).toBe(400);
     expect((await request("shop", { body: { customer_id: customer, phone: "5876543210" } })).status).toBe(400);
     expect((await request("shop", { body: { customer_id: crypto.randomUUID(), phone: "9876543210" } })).status).toBe(404);
+  });
+
+  it("renames a khata (tidy name, short name, search words) and refuses bad names", async () => {
+    const ok = await request("shop", { body: { customer_id: customer, name: "  harsha   vardhan " } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ saved: true, name: "Harsha Vardhan" });
+    expect([...seen].reverse().find(({ path, body }) => path === "/rest/v1/customers" && body)?.body)
+      .toEqual({ name: "Harsha Vardhan", short_name: "Harsha ji", aliases: ["harsha", "vardhan", "harsha vardhan"] });
+    expect((await request("shop", { body: { customer_id: customer, name: "12345" } })).status).toBe(400);
+    expect((await request("shop", { body: { customer_id: customer, name: "x" } })).status).toBe(400);
+    expect((await request("shop", { body: { customer_id: crypto.randomUUID(), name: "Harsha" } })).status).toBe(404);
+  });
+
+  it("deletes a khata only when it has no live entries, by hiding it (never erasing money history)", async () => {
+    const busy = await request("shop", { body: { customer_id: customer, remove: true } });
+    expect(busy.status).toBe(409);
+    expect((await busy.json()).error.code).toBe("customer_has_entries");
+    const ok = await request("shop", { body: { customer_id: spare, remove: true } });
+    expect(ok.status).toBe(200);
+    expect([...seen].reverse().find(({ path, body }) => path === "/rest/v1/customers" && body)?.body)
+      .toEqual({ flags: ["removed"], aliases: [], consent_call: false, consent_whatsapp: false });
+    expect(seen.some(({ path }) => path.includes("ledger_entries") && path.includes("delete"))).toBe(false);
+    expect((await request("shop", { body: { customer_id: crypto.randomUUID(), remove: true } })).status).toBe(404);
+  });
+
+  it("hides deleted khatas and their rows from the shop state", async () => {
+    const hidden = { ...mockState.customers[0], id: spare, name: "Hass", flags: ["removed"], aliases: [] };
+    const extra = { ...receipt, id: crypto.randomUUID(), customer_id: spare, type: "customer", amount: 0 };
+    (mockState.customers as unknown[]).push(hidden); (mockState.ledger as unknown[]).push(extra);
+    try {
+      const state = await (await request("state")).json();
+      expect(state.customers.map((c: { id: string }) => c.id)).toEqual([customer]);
+      expect(state.ledger.some((e: { customerId: string }) => e.customerId === spare)).toBe(false);
+    } finally {
+      mockState.customers.pop(); mockState.ledger.pop();
+    }
   });
 
   it("saves Telugu settings and answers a Telugu shop in Telugu script", async () => {

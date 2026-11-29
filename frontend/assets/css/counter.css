@@ -381,3 +381,10 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .ph-edit { display: inline-flex; gap: 6px; align-items: center; }
 .ph-edit input { height: 32px; width: 150px; padding: 0 10px; border: 1px solid var(--line-strong); background: transparent; color: inherit; font-family: var(--f-mono); font-size: 13px; }
 .ph-edit input:focus { outline: 2px solid var(--sindoor); outline-offset: 1px; }
+
+/* rename / delete a khata */
+.kh__tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.kh__tools .ph-btn { margin-left: 0; height: 26px; padding: 0 9px; text-transform: uppercase; }
+.ph-btn--danger { color: var(--sindoor-deep); }
+.ph-btn--danger.is-armed { background: var(--sindoor); border-color: var(--sindoor); color: #fff; }
+.ph-edit--name input { width: min(380px, 70vw); height: 40px; font-family: inherit; font-size: 20px; font-weight: 600; }
