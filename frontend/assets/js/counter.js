@@ -44,6 +44,7 @@
     "Voice entry abhi process nahi hui.": "Couldn't process that voice entry right now.",
     "Samajh nahi aaya. Button dabaiye ya phir boliye.": "Sorry, I didn't get that. Tap a button or say it again.",
     "Thoda shor hai, ek baar phir boliye.": "It's a bit noisy. Please say it once more.",
+    "Samajh nahi aaya. Thoda alag tareeke se boliye.": "Sorry, I didn't understand. Please say it another way.",
     "Baad mein process hoga.": "Saved for later.",
     "Naam kya hai?": "What's the name?",
     "Cash ya udhaar?": "Cash or credit?",
@@ -65,6 +66,7 @@
     "Voice entry abhi process nahi hui.": "ఈ వాయిస్ ఎంట్రీ ఇప్పుడు ప్రాసెస్ కాలేదు.",
     "Samajh nahi aaya. Button dabaiye ya phir boliye.": "అర్థం కాలేదు. బటన్ నొక్కండి లేదా మళ్ళీ చెప్పండి.",
     "Thoda shor hai, ek baar phir boliye.": "కొంచెం శబ్దం ఉంది, ఇంకోసారి చెప్పండి.",
+    "Samajh nahi aaya. Thoda alag tareeke se boliye.": "అర్థం కాలేదు. ఇంకో విధంగా చెప్పండి.",
     "Baad mein process hoga.": "తర్వాత ప్రాసెస్ అవుతుంది.",
     "Naam kya hai?": "పేరు ఏమిటి?",
     "Cash ya udhaar?": "క్యాష్ లేదా అప్పు?",
@@ -81,7 +83,7 @@
     "Kuch gadbad hui. Phir se boliye.": "कुछ गड़बड़ हुई। फिर से बोलिए।", "Kuch gadbad hui.": "कुछ गड़बड़ हुई।",
     "Voice entry abhi process nahi hui.": "वॉइस एंट्री अभी प्रोसेस नहीं हुई।",
     "Samajh nahi aaya. Button dabaiye ya phir boliye.": "समझ नहीं आया। बटन दबाइए या फिर बोलिए।",
-    "Thoda shor hai, ek baar phir boliye.": "थोड़ा शोर है, एक बार फिर बोलिए।", "Baad mein process hoga.": "बाद में प्रोसेस होगा।",
+    "Thoda shor hai, ek baar phir boliye.": "थोड़ा शोर है, एक बार फिर बोलिए।", "Samajh nahi aaya. Thoda alag tareeke se boliye.": "समझ नहीं आया। थोड़ा अलग तरीके से बोलिए।", "Baad mein process hoga.": "बाद में प्रोसेस होगा।",
     "Naam kya hai?": "नाम क्या है?", "Cash ya udhaar?": "नकद या उधार?", "Kitne rupaye?": "कितने रुपये?",
     "Kiske khate mein likhoon?": "किसके खाते में लिखूँ?", "Abhi kisi ko call nahi karni.": "अभी किसी को कॉल नहीं करनी।",
     "Abhi call ka samay nahi.": "अभी कॉल का समय नहीं।", "Kuch suna nahi": "कुछ सुना नहीं", "Jawab sun rahi hoon…": "जवाब सुन रही हूँ…",
@@ -1261,9 +1263,10 @@
 
   async function fail(run, text) {
     VC.failures++;
-    add(`<div class="vs-ask warn"><span class="label">Dobara</span><q>${L("Thoda shor hai, ek baar phir boliye.")}</q>${text ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:14px">Suna: “${esc(text)}”</span>` : ""}</div>`);
+    const line = text ? "Samajh nahi aaya. Thoda alag tareeke se boliye." : "Thoda shor hai, ek baar phir boliye.";
+    add(`<div class="vs-ask warn"><span class="label">Dobara</span><q>${L(line)}</q>${text ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:14px">Suna: “${esc(text)}”</span>` : ""}</div>`);
     VO.chime("err");
-    await say("Thoda shor hai, ek baar phir boliye.");
+    await say(line);
     guard(run);
     if (VC.failures >= 2) {
       add(`<div class="vs-ask"><span class="label">Likh kar ya button se</span><q>Neeche likhiye, ya inmein se chuniye:</q><div class="vs-opts">${(CHIPS[current] || CHIPS.home).slice(0, 3).map((c) => `<button type="button" data-chip2="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`);

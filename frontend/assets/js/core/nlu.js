@@ -105,7 +105,7 @@
     // money: "vanda rupaayala uppu" = ₹100 worth of salt
     rupaayalu: "rs", rupayalu: "rs", roopaayalu: "rs", rupaayi: "rs", rupayi: "rs", roopaayi: "rs", rupaayala: "rs ka", rupayala: "rs ka", roopaayala: "rs ka",
     // credit, payment, writing it down
-    appu: "udhaar", appuga: "udhaar", baakee: "baaki", nagadu: "cash", nagdu: "cash", kyaash: "cash", yoopeeai: "upi",
+    appu: "udhaar", appuga: "udhaar", aruvu: "udhaar", aruvuga: "udhaar", aruvugaa: "udhaar", aruvugaane: "udhaar", aruvuku: "udhaar",  baakee: "baaki", nagadu: "cash", nagdu: "cash", kyaash: "cash", yoopeeai: "upi",
     ichchaadu: "diye", ichaadu: "diye", ichadu: "diye", ichchadu: "diye", icchadu: "diye", ichhadu: "diye", ichchaaru: "diye", ichaaru: "diye", icharu: "diye", ichcharu: "diye", ichharu: "diye",
     icchaaru: "diye", ichchindi: "diye", ichindi: "diye", ichhindi: "diye", icchindi: "diye", ichesaadu: "diye", ichesadu: "diye", ichesaaru: "diye", ichesaru: "diye",
     kattaadu: "diye", kattadu: "diye", kattaaru: "diye", kattaru: "diye", kattindi: "diye",
@@ -123,7 +123,7 @@
     avunu: "haan", aunu: "haan", sare: "haan", saree: "haan", alaage: "haan", alage: "haan", kaadu: "nahi", kadu: "nahi", ledu: "nahi",
     vaddu: "rehne do", vadhu: "rehne do", aapu: "ruko", aagu: "ruko", aapandi: "ruko", tappu: "galat",
     // buying and selling
-    konnaadu: "liya", konnadu: "liya", konnaaru: "liya", konnaru: "liya", konnindi: "liya", teesukunnaadu: "liya", teesukunnadu: "liya", teeskunnadu: "liya", ammaanu: "becha", ammanu: "becha", ammesaanu: "becha",
+    konnaadu: "liya", konnadu: "liya", konnaaru: "liya", konnaru: "liya", konnindi: "liya", teesukunnaadu: "liya", teesukundi: "liya", teesukunnaaru: "liya", teesukunnaru: "liya", teeskundi: "liya", teesukuni: "liya", teesukelladu: "liya", teesukellaadu: "liya",  teesukunnadu: "liya", teeskunnadu: "liya", ammaanu: "becha", ammanu: "becha", ammesaanu: "becha",
   };
   /* Telugu glues words together ("అప్పురాయి" = appu + raayi). An unknown word made of two known words is split. */
   function splitTelugu(w) {
@@ -373,13 +373,19 @@
     return { matches: best.map((x) => x.c.id), hits: best[0].hits, score: top };
   }
 
+  /** "Aman mujhse…", "హేమంత్ నా దగ్గర…" (naa = my): the name sits before "from me". */
+  const FROM_ME = ["mujhse", "mujhe", "humse", "hamse", "mera", "mere", "meri", "naa"];
   /** An unknown name: a capitalisable word sitting before ko / ne / ji / ka. */
   function unknownName(toks, itemUsed) {
     for (let i = 0; i < toks.length - 1; i++) {
       const w = toks[i], nx = toks[i + 1];
       if (typeof w !== "string" || itemUsed.has(i) || STOP.has(w) || /^[A-Z]+$/.test(w) || QTY_UNITS[w]) continue;
-      if (["ko", "ne", "ji", "ka", "ki", "ke"].includes(nx) && w.length > 2 && !KEYWORDS.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
+      if (["ko", "ne", "ji", "ka", "ki", "ke", ...FROM_ME].includes(nx) && w.length > 2 && !KEYWORDS.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
     }
+    // Telugu has no "ne": "హేమంత్ వంద రూపాయలు అరువు" = a name first, then the amount
+    const w = toks[0], nx = toks[1];
+    if (typeof w === "string" && !itemUsed.has(0) && nx && typeof nx === "object" && !STOP.has(w) && !KEYWORDS.has(w) && !QTY_UNITS[w] && w.length > 2
+      && /^[a-z]+$/.test(w) && has(toks, "udhaar", "diye", "liya", "liye", "mile", "mila")) return w.charAt(0).toUpperCase() + w.slice(1);
     return null;
   }
 

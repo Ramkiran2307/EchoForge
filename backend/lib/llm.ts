@@ -37,7 +37,7 @@ const PROMPT = [
   "Diye, mile and jama describe payment. Nahi nahi and galat make the latest correction replace earlier information.",
   "Recognize number words as explicit numeric quantities or amounts only. Do not calculate totals, balances, unit conversions or carton products.",
   "Dedh is 1.5, dhai is 2.5, saadhe X is X+0.5, sau is 100, hazaar is 1000. Confidence is a number from 0 to 1.",
-  "Telugu: appu (అప్పు) is udhaar; ichchaadu, ichchaaru, ichchindi, kattaadu (ఇచ్చాడు, ఇచ్చారు, కట్టాడు) describe payment; raayi or raasuko (రాయి) means write it down.",
+  "Telugu: appu (అప్పు) and aruvu (అరువు, అరువుగా) are udhaar; teesukunnaadu (తీసుకున్నాడు) means took; naa daggara nunchi means from me; a Telugu sentence often starts with the customer's name with no marker; ichchaadu, ichchaaru, ichchindi, kattaadu (ఇచ్చాడు, ఇచ్చారు, కట్టాడు) describe payment; raayi or raasuko (రాయి) means write it down.",
   "Telugu numbers: vanda (వంద) is 100, rendu vandala yabhai is 250, veyyi (వెయ్యి) is 1000, ara is 0.5. 'vanda rupaayala uppu' is an item amount (100) with qty null. Keep Telugu names and items as spoken.",
 ].join("\n");
 

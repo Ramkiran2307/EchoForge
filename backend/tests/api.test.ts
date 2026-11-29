@@ -170,7 +170,7 @@ describe("authenticated API contracts", () => {
     audio.set("language", "unknown");
     const response = await request("stt", { body: audio });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ transcript: "Do kilo atta", confidence: 0.92, clip_id: expect.any(String) });
+    expect(await response.json()).toMatchObject({ transcript: "Do kilo atta", confidence: null, clip_id: expect.any(String) });
     const form = seen.find(({ path }) => path === "/speech-to-text")?.body as FormData;
     expect(form.get("mode")).toBe("codemix");
     expect(form.get("model")).toBe("saaras:v4");

@@ -36,11 +36,12 @@ export async function transcribe(blob: Blob, options: { language?: string; keyte
   if (typeof result?.transcript !== "string") throw new ApiError(502, "invalid_transcript", "Sarvam returned an invalid transcript.");
   const transcript = result.transcript.trim();
   if (!transcript) throw new ApiError(422, "no_speech", "No speech was detected.");
-  const confidence = result.language_probability;
   return {
     transcript,
     language_code: typeof result.language_code === "string" ? result.language_code : null,
-    confidence: typeof confidence === "number" && confidence >= 0 && confidence <= 1 ? confidence : null,
+    // Sarvam gives no word-level confidence. Its language_probability is how sure it is of the LANGUAGE,
+    // which is naturally low for Hinglish/Telugu-English mixing, so it must not gate understanding.
+    confidence: null,
     request_id: typeof result.request_id === "string" ? result.request_id : null,
   };
 }
