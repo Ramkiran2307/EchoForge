@@ -95,3 +95,40 @@ Live Supabase sign-in and Storage, Nemotron reliability, Bulbul's pronunciation 
 - [Sarvam transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
 - [Sarvam speech synthesis](https://docs.sarvam.ai/api-reference/text-to-speech/convert)
 - [Supabase OTP](https://supabase.com/docs/reference/javascript/auth-signinwithotp)
+
+## AI collection calls (Bolna)
+
+The "Galla Bhaiya" Bolna agent calls customers with old udhaar, reminds them politely and records their reply. Two Supabase Edge Functions are the only code that talks to Bolna, so the Bolna API key never reaches the browser.
+
+- `start-call` places one call. The Counter's **Call now** button calls it with the signed-in session, and the scheduler calls it with an internal token. It sends the customer's details as `user_data` and asks Bolna to retry no-answer/busy after 2 hours and after a day (`bypass_call_guardrails` is never sent). If Bolna refuses the one-day gap, it keeps the 2-hour retry and books the next-day try itself.
+- `bolna-webhook` receives Bolna's status updates. It requires `?token=` and one of Bolna's source IPs (13.203.39.153, 13.126.9.249, 13.202.133.53), answers 200 at once and works in the background. On `completed` it saves the transcript, reads it with Gemini Flash (Groq as backup) into a fixed JSON result, records promises, opt-outs and disputes on the customer, marks claimed payments **Verify payment** (never paid), and sends the owner a summary with a Sarvam voice note. After the first call and two retries go unanswered, it sends a simulated WhatsApp reminder and flags the owner "not_reachable".
+- Migration `005_bolna_calls.sql` adds the call, customer and alert fields, a `bolna_logs` table with every Bolna request, response and webhook, and two pg_cron jobs: at 10:00 IST it plans the day's calls across 10 am to 7 pm, and every 5 minutes it starts calls that are due. Nothing starts outside 10:00 to 19:00 IST.
+- The Counter's Calls screen shows Scheduled, Completed and Promised calls and updates through Supabase Realtime.
+
+**Test mode is the default** (`BOLNA_MODE=test`): every call goes to `BOLNA_TEST_PHONE` and scheduled calls are skipped. Set `BOLNA_MODE=live` only when you are ready to call customers.
+
+### Deploy
+
+1. Fill in `supabase/functions/.env` (copy `.env.example`): your own number in `BOLNA_TEST_PHONE`, plus `GEMINI_API_KEY` and/or `GROQ_API_KEY`.
+2. Apply the migration and push the secrets and functions:
+
+~~~powershell
+npx supabase login
+npx supabase link --project-ref bnprpczeohsjcmnlgoke
+npx supabase db push
+npx supabase secrets set --env-file supabase/functions/.env
+npx supabase functions deploy start-call bolna-webhook --no-verify-jwt
+~~~
+
+3. In the Supabase SQL Editor, store the two values the scheduler needs (use the same `KATHAI_INTERNAL_TOKEN` as in the .env file):
+
+~~~sql
+select vault.create_secret('https://bnprpczeohsjcmnlgoke.supabase.co', 'kathai_project_url');
+select vault.create_secret('<KATHAI_INTERNAL_TOKEN>', 'kathai_internal_token');
+~~~
+
+4. In Bolna, open the agent → Extractions → "Push all execution data to webhook" and paste
+   `https://bnprpczeohsjcmnlgoke.supabase.co/functions/v1/bolna-webhook?token=<BOLNA_WEBHOOK_TOKEN>`, then save the agent.
+5. Open a customer in the Counter and press **Call now**. In test mode Bolna rings your own number. The call appears under Calls → Scheduled and moves to Completed when it ends.
+
+If pg_cron was not enabled when the migration ran, enable pg_cron and pg_net under Database → Extensions and run the two `cron.schedule(...)` lines at the end of the migration. Function logs: `npx supabase functions logs bolna-webhook`. Bolna traffic: `select * from bolna_logs order by created_at desc`.

@@ -353,6 +353,22 @@
           S.outbox.push({ ts: Date.now(), to: c.id, kind: "reminder", text: `Namaste ${c.short}, ${S.store.name} mein aapke ${m(bal)} baaki hain. UPI: upi://pay?pa=${S.store.upi}&am=${bal}` });
           store.save(); toast("WhatsApp · simulated", `Reminder + UPI link → ${c.short}`, "wa");
         });
+        $("[data-act=callnow]", root)?.addEventListener("click", async (e) => {
+          const button = e.currentTarget, c = cust(ui.khataSel);
+          if (!c) return;
+          button.disabled = true; button.querySelector("span").textContent = "Calling…";
+          try {
+            const started = await API.startCall(c.id);
+            toast(started.test_mode ? "Test call started" : "Call started",
+              started.test_mode ? `Test mode: Bolna is calling your own number for ${c.short}.` : `Bolna is calling ${c.short}. The result appears in Calls.`);
+            loadLive();
+            location.hash = "#calls";
+          } catch (error) {
+            toast("Call not started", error.message || "Try again.", "warn");
+          } finally {
+            button.disabled = false; const label = button.querySelector("span"); if (label) label.textContent = "Call now";
+          }
+        });
         $("[data-act=upi]", root)?.addEventListener("click", async () => {
           const c = cust(ui.khataSel), link = `upi://pay?pa=${S.store.upi}&pn=${encodeURIComponent(S.store.name)}&am=${D.balance(S, c.id)}`;
           try { await navigator.clipboard.writeText(link); } catch (_) {}
@@ -407,6 +423,7 @@
         const log = S.calls.slice().sort((a, b) => b.ts - a.ts).slice(0, 10);
         const outbox = S.outbox.slice().reverse().slice(0, 6);
         return `
+        ${API.DEMO_MODE ? "" : `<div class="live" id="liveCalls"></div>`}
         <div class="callbar">
           <span class="status ${win ? "good" : "warning"}"><i></i>${win ? "Call ka samay hai (8 am – 7 pm)" : `Abhi call ka samay nahi · ${S.settings.callStart}:00–${S.settings.callEnd}:00`}</span>
           <div class="rules" style="margin-left:auto"><span><i></i>Always polite</span><span><i></i>Never threatening</span><span><i></i>Max ${S.settings.maxCallsPerWeek}× a week</span><span><i></i>Recorded</span></div>
@@ -431,6 +448,7 @@
         </div>`;
       },
       mount(root, arg) {
+        if (!API.DEMO_MODE) { paintLive(); loadLive(); }
         $("#demoHours", root).addEventListener("change", (e) => { S.settings.demoAnyHour = e.target.checked; store.save(); render(); });
         $("#callSpeak", root).addEventListener("change", (e) => { ui.callSpeak = e.target.checked; });
         $$("[data-sim]", root).forEach((b) => b.addEventListener("click", () => { ui.sim = b.dataset.sim; $$("[data-sim]", root).forEach((x) => x.classList.toggle("on", x === b)); }));
@@ -609,6 +627,7 @@
         <span style="margin-left:auto;display:flex;gap:6px">
           <button class="bx" data-act="wa" type="button"><span>WhatsApp reminder</span><i><svg width="14" height="14"><use href="#i-wa"/></svg></i></button>
           <button class="bx" data-act="upi" type="button"><span>UPI link</span><i>⧉</i></button>
+          ${API.DEMO_MODE ? "" : `<button class="bx" data-act="callnow" type="button"><span>Call now</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>`}
           <a class="bx bx--red" href="#calls/${c.id}"><span>AI call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a>
         </span>
       </div>
@@ -1199,7 +1218,74 @@
   /* ========================================================================
      AI CALLS — simulated, rule-bound, plug-in ready
      ======================================================================== */
-  const OUT_LABEL = { date: "Vaada", part: "Part", dispute: "Vivaad", cant: "Mushkil", stop: "No calls", wrong: "Galat no.", noanswer: "No answer" };
+  const OUT_LABEL = { date: "Vaada", part: "Part", dispute: "Vivaad", cant: "Mushkil", stop: "No calls", wrong: "Galat no.", noanswer: "No answer", paid_claim: "Paid?", completed: "Done" };
+
+  /* ------------------------------------------------- Live AI calls (Bolna)
+     Rows come from Supabase; Realtime repaints the moment a call changes or finishes. */
+  const LIVE = { calls: [], notes: [], tab: "scheduled", loaded: false, stop: null, shop: null, error: "" };
+  const LIVE_ACTIVE = new Set(["scheduled", "dispatching", "queued", "initiated", "ringing", "in-progress", "rescheduled", "call-disconnected"]);
+  const LIVE_STATUS = { scheduled: "Scheduled", dispatching: "Starting", queued: "Queued", initiated: "Dialling", ringing: "Ringing", "in-progress": "On call",
+    rescheduled: "Rescheduled", "call-disconnected": "Finishing", completed: "Completed", "no-answer": "No answer", busy: "Busy", failed: "Failed",
+    error: "Error", canceled: "Canceled", stopped: "Stopped", skipped: "Skipped", "balance-low": "Bolna balance low" };
+  const LIVE_FLAG = { verify_payment: "Verify payment", dispute: "Dispute", opt_out: "Opted out", not_reachable: "Not reachable", analysis_failed: "Check recording" };
+  const promised = (k) => Boolean(k.result?.promise?.date || k.result?.promise?.amount || k.promise_date);
+  async function loadLive() {
+    if (API.DEMO_MODE) return;
+    try { Object.assign(LIVE, await API.liveCalls(), { loaded: true, error: "" }); }
+    catch (error) { LIVE.error = error.message || "Could not load calls."; }
+    paintLive();
+  }
+  function liveCard(k) {
+    const c = cust(k.customer_id), r = k.result || {};
+    const note = LIVE.notes.find((n) => n.call_id === k.id);
+    const flags = [...new Set([...(note?.flags || []), ...(r.owner_flag?.required ? r.owner_flag.reasons || [] : [])])];
+    const when = k.status === "scheduled" && k.scheduled_for ? `at ${fmtTime(k.scheduled_for)} · ${fmtDay(Date.parse(k.scheduled_for))}` : `${fmtDay(Date.parse(k.updated_at || k.created_at))} ${fmtTime(k.updated_at || k.created_at)}`;
+    const summary = k.summary || r.summary_for_owner || (k.error ? `Not placed: ${k.error.replace(/_/g, " ")}` : LIVE_ACTIVE.has(k.status) ? "Waiting for the call…" : "");
+    const promise = r.promise?.amount || r.promise?.date ? `${r.promise.amount ? m(r.promise.amount) : "Payment"}${r.promise.date ? " by " + new Date(r.promise.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}` : "";
+    return `<div class="live-card ${LIVE_ACTIVE.has(k.status) ? "is-active" : ""}">
+      <div class="live-card__h"><span class="av" style="${avStyle(k.customer_id)}">${initials(c ? c.name : "?")}</span>
+        <span class="row__t">${esc(c ? c.name : "Customer")}<small>${esc(when)}${k.attempt > 1 ? ` · try ${k.attempt}` : ""}${k.test_mode ? " · test" : ""}</small></span>
+        <span class="tag ${k.status === "completed" ? "tag--fast" : LIVE_ACTIVE.has(k.status) ? "tag--slow" : "tag--dead"}">${esc(LIVE_STATUS[k.status] || k.status)}</span></div>
+      ${summary ? `<p class="live-card__s">${esc(summary)}</p>` : ""}
+      ${promise || flags.length ? `<div class="live-card__f">${promise ? `<span class="tag tag--fast">Promise ${esc(promise)}</span>` : ""}${flags.map((f) => `<span class="tag tag--dead">${esc(LIVE_FLAG[f] || f.replace(/_/g, " "))}</span>`).join("")}</div>` : ""}
+      ${note?.audio_path || k.recording_url ? `<div class="live-card__a">${note?.audio_path ? `<button class="bx" data-note="${esc(note.audio_path)}" type="button"><span>Voice note</span><i>▶</i></button>` : ""}${k.recording_url ? `<a class="bx" href="${esc(k.recording_url)}" target="_blank" rel="noopener"><span>Recording</span><i>↗</i></a>` : ""}</div>` : ""}
+    </div>`;
+  }
+  function paintLive() {
+    const box = $("#liveCalls");
+    if (!box) return;
+    const lists = {
+      scheduled: LIVE.calls.filter((k) => LIVE_ACTIVE.has(k.status)),
+      completed: LIVE.calls.filter((k) => !LIVE_ACTIVE.has(k.status)),
+      promised: LIVE.calls.filter((k) => k.status === "completed" && promised(k)),
+    };
+    const shown = lists[LIVE.tab];
+    box.innerHTML = `
+      <div class="live__h"><span class="label">AI calls · Bolna · live</span>
+        <div class="live__tabs">${[["scheduled", "Scheduled"], ["completed", "Completed"], ["promised", "Promised"]].map(([k, l]) => `<button type="button" data-live-tab="${k}" class="${LIVE.tab === k ? "on" : ""}">${l} <b>${lists[k].length}</b></button>`).join("")}</div></div>
+      ${LIVE.error ? `<div class="empty">${esc(LIVE.error)}</div>` : !LIVE.loaded ? `<div class="empty">Loading calls…</div>`
+        : shown.length ? `<div class="live__grid">${shown.map(liveCard).join("")}</div>`
+        : `<div class="empty">${{ scheduled: "No calls waiting. Use \"Call now\" on a customer's page, or the daily 10 am plan adds them.", completed: "Finished calls and their summaries appear here.", promised: "Customers who promised a date or amount appear here." }[LIVE.tab]}</div>`}`;
+    $$("[data-live-tab]", box).forEach((b) => b.addEventListener("click", () => { LIVE.tab = b.dataset.liveTab; paintLive(); }));
+    $$("[data-note]", box).forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      const url = await API.noteUrl(b.dataset.note);
+      if (url) await VO.play(url, S.settings.rate); else toast("Voice note", "Could not open the voice note.", "warn");
+      b.disabled = false;
+    }));
+  }
+  function watchLive() {
+    if (API.DEMO_MODE || !S.shopId) { if (LIVE.stop) { LIVE.stop(); LIVE.stop = null; LIVE.shop = null; } return; }
+    if (LIVE.stop && LIVE.shop === S.shopId) return;
+    if (LIVE.stop) LIVE.stop();
+    LIVE.shop = S.shopId;
+    LIVE.stop = API.watchCalls(S.shopId, (kind, change) => {
+      if (kind === "note" && change.new) toast(change.new.title, change.new.body, change.new.kind === "call_summary" ? "ok" : "warn");
+      loadLive();
+      if (kind === "call" && change.new?.status === "completed") syncAfterSave();   // promise dates and flags on the customer
+    });
+    loadLive();
+  }
   const CALL = { running: false, timer: null };
   function pickOutcome(c) {
     if (ui.sim !== "auto") return ui.sim;
@@ -1351,6 +1437,7 @@
       await syncAfterSave();
       if (navigator.onLine && S.shopId && S.queue.length) void processQueued(S.queue[0].id);
     }
+    watchLive();
   }
   API.init().then(() => { API.onSession(sessionChanged); return sessionChanged(); });
 })();
