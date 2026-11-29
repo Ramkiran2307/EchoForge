@@ -7,6 +7,8 @@ import { outcomes, SimulatedTelephony } from "../providers/telephony.ts";
 import { SimulatedWhatsApp } from "../providers/whatsapp.ts";
 import { authorize, dbError, mapCall, mapOutbox, readState } from "../supabase.ts";
 
+import { requestPaymentLink } from "./payments.ts";
+
 const payments = new SimulatedPayments();
 const telephony = new SimulatedTelephony();
 const whatsapp = new SimulatedWhatsApp();
@@ -33,10 +35,16 @@ export const calls = endpoint("POST", async (req) => {
   return { data: { ...mapCall(data), upiLink }, status: 201 };
 });
 
-const outboxInput = z.object({ customer_id: z.uuid(), kind: z.enum(["reminder", "UPI link", "voice receipt"]) });
+const outboxInput = z.discriminatedUnion("kind", [
+  z.object({ customer_id: z.uuid(), kind: z.enum(["reminder", "UPI link", "voice receipt"]) }),
+  z.object({ customer_id: z.uuid(), kind: z.literal("payment_link"), send_sms: z.boolean().default(false) }),
+]);
 export const outbox = endpoint("POST", async (req) => {
   const scope = await authorize(req.headers.authorization);
   const input = outboxInput.parse(await jsonBody(req));
+  if (input.kind === "payment_link") {
+    return { data: await requestPaymentLink(scope, input.customer_id, input.send_sms), status: 201 };
+  }
   const state = await readState(scope);
   const customer = state.customers.find((record) => record.id === input.customer_id);
   if (!customer) throw new ApiError(404, "customer_not_found", "Customer not found.");

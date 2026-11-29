@@ -18,7 +18,7 @@ beforeAll(async () => {
     "create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);" +
     "create table storage.objects (bucket_id text, name text); alter table storage.objects enable row level security;",
   );
-  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql", "005_bolna_calls.sql"]) {
+  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql", "005_razorpay_payment_links.sql", "006_remove_wrong_entries.sql", "007_payment_links_skip_removed.sql", "008_bolna_calls.sql", "009_bolna_skip_removed.sql"]) {
     await db.exec(readFileSync(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [alice, bob]);
@@ -148,5 +148,62 @@ describe("KathAI migrations", () => {
     expect((await db.query("select status, retry_count, recording_url from calls where id=$1", [callId])).rows[0])
       .toEqual({ status: "completed", retry_count: 1, recording_url: "https://rec/1.mp3" });
     expect((await db.query<{ r: unknown }>("select public.kathai_bolna_event('unknown', 'completed', '{}') as r")).rows[0].r).toBeNull();
+  });
+
+  it("isolates test payments and records each captured live payment once at the exact balance", async () => {
+    const customerId = crypto.randomUUID();
+    await db.query("insert into public.customers (id, shop_id, name, phone) values ($1,$2,'Payment Test','98765 43210')", [customerId, shop]);
+    await db.query("insert into public.ledger_entries (shop_id,customer_id,type,amount,source,confirmed_at) values ($1,$2,'udhaar',30.25,'typed',now()),($1,$2,'payment',10.23,'typed',now())", [shop, customerId]);
+    const prepare = async (live: boolean, sms = true) => (await db.query<{ link: { id: string; amount_paise: number; sms_requested: boolean; contact: string | null } }>(
+      "select public.kathai_prepare_payment_link($1,$2,$3,$4) as link", [shop, customerId, sms, live],
+    )).rows[0].link;
+    const record = async (id: string, live: boolean, amount: number, suffix: string) => (await db.query<{ recorded: boolean }>(
+      "select public.kathai_record_razorpay_payment($1,$2,$3,$4,$5,$6,'upi') as recorded",
+      [shop, id, live, "plink_" + suffix, "pay_" + suffix, amount],
+    )).rows[0].recorded;
+
+    await db.exec("set role service_role");
+    try {
+      const test = await prepare(false);
+      expect(test).toMatchObject({ amount_paise: 2002, sms_requested: false, contact: null });
+      expect(await record(test.id, true, 2002, "Test")).toBe(false);
+      expect(await record(test.id, false, 2002, "Test")).toBe(true);
+      expect((await db.query("select id from public.ledger_entries where request_id=$1", [test.id])).rows).toHaveLength(0);
+      await expect(prepare(true)).rejects.toThrow(/sms_not_allowed/);
+      await db.query("select public.kathai_set_consent($1,$2,'sms',true)", [shop, customerId]);
+      const live = await prepare(true);
+      expect(live).toMatchObject({ amount_paise: 2002, sms_requested: true, contact: "+919876543210" });
+      expect((await prepare(true)).id).toBe(live.id);
+      expect(await record(live.id, true, 2001, "Live")).toBe(false);
+      expect(await record(live.id, true, 2002, "Live")).toBe(true);
+      expect(await record(live.id, true, 2002, "Live")).toBe(true);
+      expect((await db.query("select amount::float8, pay_type, source from public.ledger_entries where request_id=$1", [live.id])).rows)
+        .toEqual([{ amount: 20.02, pay_type: "upi", source: "gateway" }]);
+      await expect(prepare(true)).rejects.toThrow(/invalid_payment_balance/);
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+
+  // runs last: it bumps the shop revision and changes stock, which earlier tests rely on
+  it("removes a wrong entry once: keeps it, marks it, puts stock back, bumps the revision, server only", async () => {
+    const due = async () => Number((await db.query<{ b: string }>("select balance as b from public.customers where id = $1", [verma])).rows[0].b);
+    const dueBefore = await due();
+    const entry = (await db.query<{ id: string }>("insert into public.ledger_entries (shop_id, type, customer_id, amount, source, confirmed_at) values ($1, 'udhaar', $2, 100, 'typed', now()) returning id", [shop, verma])).rows[0].id;
+    const revision = Number((await db.query<{ revision: string }>("select revision from public.shops where id = $1", [shop])).rows[0].revision);
+    await expect(db.query("select public.kathai_void_entry($1, $2, $3, '[]'::jsonb)", [shop, revision + 5, entry])).rejects.toThrow(/stale_state/);
+    await db.query("select public.kathai_void_entry($1, $2, $3, $4::jsonb)", [shop, revision, entry, JSON.stringify([{ id: atta, stock: 77 }])]);
+    const row = (await db.query<{ voided: boolean; stock: string; revision: string }>("select (select voided_at is not null from public.ledger_entries where id = $2) as voided, (select stock from public.items where id = $3) as stock, (select revision from public.shops where id = $1) as revision", [shop, entry, atta])).rows[0];
+    expect(row).toMatchObject({ voided: true, stock: "77.00" });
+    expect(Number(row.revision)).toBe(revision + 1);
+    expect(await due()).toBe(dueBefore);   // the AI-call balance drops the removed entry at once
+    await expect(db.query("select public.kathai_void_entry($1, $2, $3, '[]'::jsonb)", [shop, revision + 1, entry])).rejects.toThrow(/entry_missing/);
+    expect((await db.query("select from public.ledger_entries where id = $1", [entry])).rows).toHaveLength(1);   // kept, not deleted
+    await db.exec("set role authenticated");
+    try {
+      await expect(db.query("select public.kathai_void_entry($1, $2, $3, '[]'::jsonb)", [shop, revision + 1, entry])).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.exec("reset role");
+    }
   });
 });

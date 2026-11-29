@@ -1,7 +1,7 @@
 export type PaymentType = "cash" | "upi" | "udhaar";
 export type EntryType = "sale" | "udhaar" | "payment" | "stock" | "price" | "customer";
 export type Intent = "sale" | "udhaar" | "payment" | "udhaar_or_payment" | "stock_in" | "price"
-  | "new_customer" | "balance" | "stock_query" | "plan" | "summary" | "call" | "cancel" | "unknown";
+  | "new_customer" | "balance" | "stock_query" | "plan" | "summary" | "call" | "cancel" | "undo" | "unknown";
 
 export interface Item {
   id: string;
@@ -24,7 +24,7 @@ export interface Customer {
   phone: string;
   area: string;
   lang: string;
-  consent: { call: boolean; whatsapp: boolean };
+  consent: { call: boolean; whatsapp: boolean; sms?: boolean };
   flags: string[];
   aliases: string[];
   late?: boolean;
@@ -42,9 +42,11 @@ export interface Entry {
   payType: PaymentType | null;
   text: string;
   clipId: string | null;
-  source: "voice" | "typed" | "seed" | "seed-adjust";
+  source: "voice" | "typed" | "seed" | "seed-adjust" | "gateway";
   conf?: number;
   old?: number;
+  /** Set when the shopkeeper removed it as a wrong entry. Kept in history; every total skips it. */
+  voided?: number;
 }
 export interface Call {
   id: string;
@@ -57,7 +59,7 @@ export interface Call {
 }
 export interface Settings {
   lang: string;
-  reply?: "hinglish" | "english" | "telugu";
+  reply?: "hinglish" | "english" | "telugu" | "hindi" | "telugu";
   tts: boolean;
   rate: number;
   sound: boolean;
@@ -83,6 +85,7 @@ export interface ParsedAction {
   customer: { ids: string[]; unknown: string | null; area: string | null };
   items: { id: string; qty: number; replaced: boolean; heard: string }[];
   extras?: { name: string; amount: number; replaced: boolean }[];
+  unpriced?: { name: string; qty: number; unit: string; label: string }[];
   amount: number | null;
   payment_type: PaymentType | null;
   phone: string | null;

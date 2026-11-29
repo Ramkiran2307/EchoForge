@@ -31,8 +31,9 @@ function credit(entry: Entry) {
   return entry.type === "udhaar" || (entry.type === "sale" && entry.payType === "udhaar");
 }
 
+export const live = (state: State) => state.ledger.filter((entry) => !entry.voided);   // removed ("galat") entries never count
 export function custEntries(state: State, id: string) {
-  return state.ledger.filter((entry) => entry.customerId === id && (credit(entry) || entry.type === "payment"));
+  return live(state).filter((entry) => entry.customerId === id && (credit(entry) || entry.type === "payment"));
 }
 
 export function balance(state: State, id: string) {
@@ -60,7 +61,7 @@ export function itemStats(state: State, id: string, now = Date.now()) {
   const item = state.items.find((record) => record.id === id);
   if (!item) throw new ApiError(404, "item_not_found", "Item not found.");
   let sold14 = 0, last = 0;
-  for (const entry of state.ledger) {
+  for (const entry of live(state)) {
     if (entry.type !== "sale") continue;
     const line = entry.items.find((record) => record.id === id);
     if (!line) continue;
@@ -81,7 +82,7 @@ export function itemStats(state: State, id: string, now = Date.now()) {
 export function daySeries(state: State, days = 40, now = Date.now()) {
   const current = dayNumber(now);
   const out = Array.from({ length: days }, (_, i) => ({ d: days - 1 - i, sales: 0, udhaar: 0, collected: 0 }));
-  for (const entry of state.ledger) {
+  for (const entry of live(state)) {
     const date = dayNumber(entry.ts);
     const row = out[days - 1 - (current - date)];
     if (!row) continue;
@@ -131,7 +132,7 @@ export function passport(state: State, now = Date.now()) {
   const recovery = given ? Math.min(1, got / given) : 1;
   let cogs = 0, revenue = 0;
   const items = new Map(state.items.map((item) => [item.id, item]));
-  for (const entry of state.ledger) {
+  for (const entry of live(state)) {
     if (entry.type !== "sale" || daysAgo(entry.ts, now) >= 40) continue;
     for (const line of entry.items) {
       revenue += linePaise(line);
@@ -158,10 +159,13 @@ export function passport(state: State, now = Date.now()) {
     scores.margin * .1 + scores.stock * .1 + scores.risk * .15);
   return {
     avg: rupees(avg), total: rupees(total), cv, daysRecorded, recovery, margin, turnover, deadValue: rupees(deadValue),
-    stockValue: rupees(stockValue), voiceProof: state.ledger.filter((entry) => entry.clipId || entry.source === "voice").length,
-    entries: state.ledger.length, late, scores, score, series,
+    stockValue: rupees(stockValue), voiceProof: live(state).filter((entry) => entry.clipId || entry.source === "voice").length,
+    entries: live(state).length, late, scores, score, series,
   };
 }
+
+/** A Hindi shop gets Hindi-script replies (older shops saved Hindi as lang hi-IN + reply hinglish). */
+export const hindiShop = (state: State) => !["english", "telugu"].includes(state.settings.reply ?? "") && (state.settings.reply === "hindi" || state.settings.lang === "hi-IN");
 
 export function morningPlan(state: State, now = Date.now()) {
   const calls = callList(state, now).filter((row) => row.ok);
@@ -171,6 +175,11 @@ export function morningPlan(state: State, now = Date.now()) {
     const text = calls.length ? "ఈ రోజు " + calls.length + " మందికి కాల్ చేయాలి" : "ఈ రోజు ఎవరికీ కాల్ చేయనవసరం లేదు";
     const stock = low.slice(0, 2).map(({ it, s }) => it.name.replace(/ \d.*$/, "") + " ఇంకా " + Math.max(0, Math.floor(s.daysLeft)) + " రోజులకే ఉంది");
     return { text: text + (stock.length ? ", మరియు " + stock.join(", ") : "") + ".", calls, low };
+  }
+  if (hindiShop(state)) {
+    const text = calls.length ? "आज " + calls.length + (calls.length === 1 ? " व्यक्ति" : " लोगों") + " को कॉल करनी है" : "आज किसी को कॉल नहीं करनी";
+    const stock = low.slice(0, 2).map(({ it, s }) => it.name.replace(/ \d.*$/, "") + " " + Math.max(0, Math.floor(s.daysLeft)) + " दिन का बचा है");
+    return { text: text + (stock.length ? ", और " + stock.join(", ") : "") + "।", calls, low };
   }
   const text = calls.length
     ? "Aaj " + calls.length + (calls.length === 1 ? " vyakti" : " logon") + " ko call karni hai"
@@ -185,6 +194,10 @@ export function eveningSummary(state: State, now = Date.now()) {
     return { text: "ఈ రోజు " + money(t.sales) + " అమ్మకాలు జరిగాయి. " + money(t.udhaar) + " అప్పు ఇచ్చారు, " +
       money(t.collected) + " తిరిగి వచ్చింది. మొత్తం బాకీ " + money(outstanding(state)) + ".", t };
   }
+  if (hindiShop(state)) {
+    return { text: "आज " + money(t.sales) + " की बिक्री हुई। " + money(t.udhaar) + " उधार गया, " +
+      money(t.collected) + " वापस आया। कुल बाकी " + money(outstanding(state)) + "।", t };
+  }
   return { text: "Aaj " + money(t.sales) + " ki bikri hui. " + money(t.udhaar) + " udhaar gaya, " +
     money(t.collected) + " wapas aaya. Kul baaki " + money(outstanding(state)) + ".", t };
 }
@@ -198,6 +211,27 @@ export type Action =
 
 export type EntryDraft = Omit<Entry, "id" | "ts" | "clipId" | "source" | "text" | "conf">;
 export type ItemUpdate = { id: string; stock?: number; sell?: number };
+
+/** "Galat entry": what removing an entry must put back (stock for bills and stock-in, the old price). */
+export function planVoid(state: State, entryId: string): { entry: Entry; itemUpdates: ItemUpdate[] } {
+  const entry = state.ledger.find((candidate) => candidate.id === entryId);
+  if (!entry) throw new ApiError(404, "entry_not_found", "Entry not found.");
+  if (entry.voided) throw new ApiError(409, "already_removed", "This entry was already removed.");
+  if (entry.type === "customer") throw new ApiError(400, "cannot_remove", "A new khata cannot be removed this way.");
+  const itemUpdates: ItemUpdate[] = [];
+  const itemOf = (id?: string) => (id ? state.items.find((item) => item.id === id) : undefined);
+  if (entry.type === "sale" || entry.type === "stock") {
+    for (const line of entry.items) {
+      const item = itemOf(line.id);
+      if (item) itemUpdates.push({ id: item.id, stock: round2(item.stock + (entry.type === "sale" ? line.qty : -line.qty)) });
+    }
+  }
+  if (entry.type === "price" && entry.old != null) {
+    const item = itemOf(entry.items[0]?.id);
+    if (item && item.sell === entry.items[0].price) itemUpdates.push({ id: item.id, sell: entry.old });
+  }
+  return { entry, itemUpdates };
+}
 export type CommitPlan = { entry: EntryDraft; itemUpdates: ItemUpdate[]; customer?: Omit<Customer, "id"> };
 
 export function applyAction(state: State, action: Action): CommitPlan {

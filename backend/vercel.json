@@ -1,7 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/**/*.ts": { "maxDuration": 40 },
-    "api/**/*.mjs": { "maxDuration": 35 }
-  }
+    "api/**/*.ts": {
+      "maxDuration": 40
+    },
+    "api/**/*.mjs": {
+      "maxDuration": 35
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/webhooks/razorpay",
+      "destination": "/api/outbox?webhook=razorpay"
+    }
+  ]
 }

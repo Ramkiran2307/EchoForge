@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
 import { endpoint, jsonBody } from "../http.ts";
-import { applyAction, balance, entryWarnings, paise } from "../ledger.ts";
-import { authorize, dbError, mapEntry, readState } from "../supabase.ts";
+import { applyAction, balance, entryWarnings, hindiShop, paise, planVoid } from "../ledger.ts";
+import { authorize, dbError, mapEntry, readState, type EntryRow } from "../supabase.ts";
 import type { Entry, State } from "../types.ts";
 
 const id = z.uuid();
@@ -45,6 +45,17 @@ function reply(entry: Entry, state: State) {
     if (entry.type === "price") return item?.name + " ధర " + format(entry.old ?? 0) + " నుండి " + format(entry.items[0].price) + " కి మార్చాను.";
     return (customer?.name ?? "కొత్త") + " ఖాతా తెరిచాను.";
   }
+  // Hindi shops: fixed templates in Hindi script, read naturally by Sarvam's Hindi voice.
+  if (hindiShop(state)) {
+    if (entry.type === "payment") return format(entry.amount) + " मिल गए। अब " + currentBalance + " बाकी।";
+    if (entry.type === "udhaar" || (entry.type === "sale" && entry.payType === "udhaar")) {
+      return customer?.short + " के " + format(entry.amount) + " उधार लिख दिए। अब " + currentBalance + " बाकी।";
+    }
+    if (entry.type === "sale") return format(entry.amount) + " की बिक्री लिख दी।";
+    if (entry.type === "stock") return entry.items[0].qty + " " + item?.name + " जोड़ दिए। अब स्टॉक " + item?.stock + "।";
+    if (entry.type === "price") return item?.name + " अब " + format(entry.old ?? 0) + " से " + format(entry.items[0].price) + "।";
+    return (customer?.name ?? "नया") + " का खाता बन गया।";
+  }
   if (entry.type === "payment") return format(entry.amount) + " mil gaye. Ab " + currentBalance + " baaki.";
   if (entry.type === "udhaar" || (entry.type === "sale" && entry.payType === "udhaar")) {
     return customer?.short + " ke " + format(entry.amount) + " udhaar likh diye. Ab " + currentBalance + " baaki.";
@@ -64,9 +75,24 @@ function result(entry: Entry, state: State) {
   };
 }
 
-export const entries = endpoint("POST", async (req) => {
+const removeSchema = z.object({ entry_id: id, confirmed: z.literal(true), revision: z.number().int().nonnegative().optional() });
+
+export const entries = endpoint(["POST", "PATCH"], async (req) => {
   const scope = await authorize(req.headers.authorization);
-  const input = entrySchema.parse(await jsonBody(req));
+  const body = await jsonBody(req);
+  // PATCH = "galat entry": mark it removed (kept in history, crossed out) and put back stock or price
+  if (req.method === "PATCH") {
+    const input = removeSchema.parse(body);
+    const state = await readState(scope);
+    if (input.revision !== undefined && state.revision !== input.revision) {
+      throw new ApiError(409, "stale_state", "The shop changed. Review the updated details and confirm again.");
+    }
+    const plan = planVoid(state, input.entry_id);
+    const removed = await scope.db.rpc("kathai_void_entry", { p_shop: scope.shopId, p_revision: state.revision, p_entry: input.entry_id, p_item_updates: plan.itemUpdates });
+    if (removed.error) dbError(removed.error);
+    return { data: { entry: mapEntry(removed.data as EntryRow), removed: true } };
+  }
+  const input = entrySchema.parse(body);
   const requestId = input.request_id ?? randomUUID();
   if (input.request_id) {
     const existing = await scope.db.from("ledger_entries").select("*").eq("shop_id", scope.shopId).eq("request_id", requestId).maybeSingle();

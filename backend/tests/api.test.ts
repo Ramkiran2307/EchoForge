@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import stt from "../api/stt.ts";
@@ -23,6 +24,7 @@ const atta = "44444444-4444-4444-8444-444444444444";
 const clipId = "55555555-5555-4555-8555-555555555555";
 const entryId = "66666666-6666-4666-8666-666666666666";
 const Supabase = "https://kathai.example.test";
+const razorpayLink = { id: "plink_Test", short_url: "https://rzp.io/rzp/Example", reference_id: entryId, amount: 3025, currency: "INR" };
 const stamp = new Date(Date.now() - 45 * 86400000).toISOString();
 const receipt = {
   type: "udhaar", amount: 1200, pay_type: null, id: entryId, customer_id: customer,
@@ -67,11 +69,21 @@ async function fetchUpstream(input: string | URL | Request, init?: RequestInit) 
     if (route === "rpc/kathai_record_clip") return json(null);
     if (route === "rpc/kathai_record_call") return json({ id: clipId, customer_id: customer, created_at: stamp, outcome: "date",
       summary: "Vaada", promise_date: "2026-12-05", transcript: ["AI sahayak. Call record ho rahi hai."] });
+    if (route === "rpc/kathai_prepare_payment_link") return json({
+      id: entryId, amount_paise: 3025, expires_at: "2030-01-01T00:00:00Z", sms_requested: false, contact: null,
+    });
+    if (route === "rpc/kathai_record_razorpay_payment") return json(true);
+    if (route === "payment_requests") return json([{ id: entryId }]);
     if (route === "rpc/kathai_record_outbox") return json({ customer_id: customer, created_at: stamp, kind: "reminder", body: "Namaste" });
     if (route === "rpc/kathai_patch_shop") return json(null);
+    if (route === "rpc/kathai_void_entry") return json({ ...receipt, voided_at: stamp });
     if (route === "rpc/kathai_set_consent") return json(true);
     if (url.pathname.startsWith("/storage/v1/object/sign/")) return json({ signedURL: "/object/sign/voice-clips/test?token=test" });
     if (url.pathname.startsWith("/storage/v1/object/voice-clips/")) return json({ Key: "voice-clips/test" });
+  }
+  if (url.origin === "https://api.razorpay.com") {
+    if (init?.method === "POST") return json({ error: "already created" }, 400);
+    if (url.searchParams.get("reference_id") === entryId) return json({ payment_links: [razorpayLink] });
   }
   if (url.origin === "https://api.sarvam.ai") {
     if (url.pathname === "/speech-to-text") return json({ transcript: "Do kilo atta", language_code: "hi-IN", language_probability: 0.92, request_id: "sarvam" });
@@ -88,7 +100,7 @@ const routes = new Map(Object.entries({
 }));
 const server = http.createServer((req, res) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname.slice(5);
-  const match = path.startsWith("clips/") ? clip : routes.get(path);
+  const match = path.startsWith("clips/") ? clip : path === "webhooks/razorpay" ? outbox : routes.get(path);
   if (!match) return res.writeHead(404).end();
   void match(req, res);
 });
@@ -97,6 +109,10 @@ beforeAll(async () => {
   vi.stubEnv("SUPABASE_URL", Supabase);
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "mock-service-key");
   vi.stubEnv("SUPABASE_ANON_KEY", "sb_publishable_mock");
+  vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_example");
+  vi.stubEnv("RAZORPAY_KEY_SECRET", "example-key-secret");
+  vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "example-webhook-secret");
+  vi.stubEnv("RAZORPAY_SHOP_ID", shop);
   vi.stubEnv("SARVAM_API_KEY", "mock-sarvam-key");
   vi.stubEnv("NVIDIA_API_KEY", "mock-nvidia-key");
   vi.stubEnv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1");
@@ -192,6 +208,15 @@ describe("authenticated API contracts", () => {
     expect(await (await request("clips/" + clipId)).json()).toMatchObject({ url: expect.stringContaining("token=test"), expires_in: 60 });
   });
 
+  it("removes a wrong entry through the void RPC, and refuses unconfirmed or unknown entries", async () => {
+    expect((await request("entries", { method: "PATCH", body: { entry_id: entryId } })).status).toBe(400);
+    expect((await request("entries", { method: "PATCH", body: { entry_id: crypto.randomUUID(), confirmed: true } })).status).toBe(404);
+    const removed = await request("entries", { method: "PATCH", body: { entry_id: entryId, confirmed: true } });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({ removed: true, entry: { id: entryId, voided: expect.any(Number) } });
+    expect([...seen].reverse().find(({ path }) => path.endsWith("kathai_void_entry"))?.body).toMatchObject({ p_shop: shop, p_entry: entryId, p_item_updates: [] });
+  });
+
   it("rejects unconfirmed writes and sends server-calculated entries to the commit RPC", async () => {
     const action = { intent: "sale", items: [{ id: atta, qty: 2 }], payType: "cash" };
     expect((await request("entries", { body: { action, spoken_text: "2 atta", confirmed: false } })).status).toBe(400);
@@ -211,6 +236,46 @@ describe("authenticated API contracts", () => {
     expect([...seen].reverse().find(({ path }) => path.endsWith("kathai_commit_entry"))?.body).toMatchObject({ p_plan: { itemUpdates: [] } });
     const empty = await request("entries", { body: { action: { ...action, extras: [] }, spoken_text: "kuch nahi", confirmed: true } });
     expect(empty.status).toBe(400);
+  });
+
+  it("uses the server's exact balance, disables test SMS, and recovers a previously created link", async () => {
+    const body = { kind: "payment_link", customer_id: customer, send_sms: true, amount: 1 };
+    expect((await request("outbox", { auth: "", body })).status).toBe(401);
+    vi.stubEnv("RAZORPAY_SHOP_ID", owner);
+    try {
+      expect((await request("outbox", { body })).status).toBe(503);
+      expect(seen.some(({ path }) => path === "/v1/payment_links")).toBe(false);
+    } finally {
+      vi.stubEnv("RAZORPAY_SHOP_ID", shop);
+    }
+    const response = await request("outbox", { body });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ url: razorpayLink.short_url, amountPaise: 3025, mode: "test", smsRequested: false });
+    const upstream = seen.filter(({ path }) => path === "/v1/payment_links");
+    expect(upstream).toHaveLength(2);
+    expect(upstream[0].body).toMatchObject({ amount: 3025, accept_partial: false, notify: { sms: false, email: false } });
+    expect(upstream[0].body).not.toHaveProperty("customer");
+  });
+
+  it("checks the Razorpay signature against the raw body and validates captured amounts", async () => {
+    const event = {
+      event: "payment_link.paid",
+      payload: {
+        payment_link: { entity: { ...razorpayLink, amount_paid: 3025, status: "paid" } },
+        payment: { entity: { id: "pay_Test", method: "upi", amount: 3025, currency: "INR", captured: true, status: "captured" } },
+      },
+    };
+    const body = JSON.stringify(event, null, 2);
+    const sign = (value: string) => createHmac("sha256", "example-webhook-secret").update(value).digest("hex");
+    const post = (value: string, signature: string, path = "webhooks/razorpay") => clientFetch(base + path, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Razorpay-Signature": signature }, body: value,
+    });
+    expect((await post(body, sign(JSON.stringify(event)))).status).toBe(401);
+    const mismatch = body.replace('"amount_paid": 3025', '"amount_paid": 3024');
+    expect(await (await post(mismatch, sign(mismatch))).json()).toEqual({ received: true, recorded: false });
+    expect(seen).toHaveLength(0);
+    expect(await (await post(body, sign(body), "outbox?webhook=razorpay")).json()).toEqual({ received: true, recorded: true });
+    expect(seen[0].body).toMatchObject({ p_shop: shop, p_request: entryId, p_amount: 3025, p_live: false, p_method: "upi" });
   });
 
   it("saves Telugu settings and answers a Telugu shop in Telugu script", async () => {

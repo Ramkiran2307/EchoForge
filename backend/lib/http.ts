@@ -34,7 +34,7 @@ export function endpoint(methods: string | string[], handler: Handler) {
   };
 }
 
-export async function jsonBody(req: IncomingMessage) {
+export async function rawJsonBody(req: IncomingMessage) {
   if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new ApiError(415, "unsupported_media_type", "Send an application/json request.");
   }
@@ -45,8 +45,16 @@ export async function jsonBody(req: IncomingMessage) {
     if (size > 65536) throw new ApiError(413, "body_too_large", "The request exceeds 64 KB.");
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+
+export async function jsonBody(req: IncomingMessage) {
+  return parseJson(await rawJsonBody(req));
+}
+
+export function parseJson(body: Buffer) {
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return JSON.parse(body.toString("utf8")) as unknown;
   } catch {
     throw new ApiError(400, "invalid_json", "Send a valid JSON object.");
   }

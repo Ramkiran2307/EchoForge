@@ -276,6 +276,35 @@ function findAmountLines(toks: Token[]) {
   return { lines, used };
 }
 
+/* "do kilo atta" when atta is not in the shop's list yet: the quantity is known, the price is not.
+   The Counter asks "Atta kitne ka?" and saves an amount line, so a number with a unit is never
+   mistaken for rupees (it used to become "₹2 udhaar"). */
+const UNIT_LABEL: Record<string, string> = { kg: "kg", g: "g", l: "L", ml: "ml" };
+function findUnpriced(toks: Token[], used: Set<number>) {
+  const lines: { name: string; qty: number; unit: string; label: string; at: number }[] = [];
+  const taken = new Set<number>();
+  for (let i = 0; i < toks.length - 2; i++) {
+    if (typeof toks[i] !== "object" || used.has(i)) continue;
+    const unit = QTY_UNITS[word(toks[i + 1])];
+    if (!unit || unit === "carton") continue;
+    const words: string[] = [];
+    let j = i + 2;
+    while (j < toks.length && words.length < 3) {
+      const w = toks[j];
+      if (typeof w !== "string" || used.has(j) || /^[A-Z]+$/.test(w) || STOP.has(w) || VERBS.has(w) || KEYWORDS.has(w) || QTY_UNITS[w] || MONEY_WORDS.has(w)) break;
+      words.push(w); j++;
+    }
+    if (!words.length) continue;
+    const name = titleCase(words.join(" "));
+    lines.push({ name, qty: number(toks[i]), unit, label: number(toks[i]) + " " + (UNIT_LABEL[unit] || word(toks[i + 1])) + " " + name, at: i });
+    for (let k = i; k < j; k++) taken.add(k);
+    i = j - 1;
+  }
+  return { lines, used: taken };
+}
+/* "pichli entry galat thi", "last entry hatao", "undo", "చివరి ఎంట్రీ తప్పు" -> remove the last entry */
+const UNDO = /\bundo\b|\b(pichli|pichhli|pichhali|pichla|pichle|last|previous|aakhri|akhri|chivari)\b.*\bentr(y|i|ee|ies)\b.*\b(CORRECT|CANCEL|cancel|hatao|hata|hatado|delete|mitao|mita|remove|wrong)\b|\b(delete|remove|cancel|hatao|undo)\b.*\b(last|pichli|previous|chivari)\b.*\bentr(y|i|ee)\b|\b(CORRECT|wrong)\s+entr(y|i|ee)\b/;
+
 function findItems(toks: Token[], items: Item[], reserved = new Set<number>()) {
   const found = [];
   const used = new Set<number>(reserved);
@@ -382,6 +411,8 @@ function parseSegment(text: string, state: Context) {
   const toks = numberize(text.split(" ").filter(Boolean));
   const money = findAmountLines(toks);
   const { found, used } = findItems(toks, state.items, money.used);
+  const unpriced = findUnpriced(toks, used);
+  unpriced.used.forEach((i) => used.add(i));
   const cust = findCustomers(toks, state.customers, used);
   const nums = toks.flatMap((t, i) => (typeof t === "object" ? [{ n: t.n, i }] : []));
   const phoneTok = toks.find((t) => typeof t === "string" && /^\d{10}$/.test(t)) || nums.find((x) => String(x.n).length === 10)?.n;
@@ -392,6 +423,7 @@ function parseSegment(text: string, state: Context) {
   });
   const qtyIdx = new Set(items.map((x) => x.numIdx).filter((i) => i >= 0));
   money.lines.forEach((l) => qtyIdx.add(l.at));
+  unpriced.lines.forEach((l) => qtyIdx.add(l.at));
   // pack size: "48 ka carton" / "carton mein 48"
   let packSize = null;
   for (let i = 0; i < toks.length; i++) {
@@ -402,6 +434,7 @@ function parseSegment(text: string, state: Context) {
   return {
     toks, items, packSize,
     extras: money.lines.map((l) => ({ name: l.name, amount: l.amount, replaced: false })),
+    unpriced: unpriced.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit, label: l.label })),
     customerIds: cust.matches, custScore: cust.score || 0,
     unknown: cust.matches.length ? null : unknownName(toks, used),
     amount: loose.length ? loose[loose.length - 1] : null,
@@ -417,6 +450,7 @@ function parseSegment(text: string, state: Context) {
    ------------------------------------------------------------------------ */
 export function understand(raw: string, state: Context, opts: { sttConfidence?: number; lang?: string } = {}): ParsedAction {
   const norm = normalize(raw, opts.lang ?? state.settings?.lang);
+  if (UNDO.test(norm)) return { intent: "undo", customer: { ids: [], unknown: null, area: null }, items: [], extras: [], unpriced: [], amount: null, payment_type: null, phone: null, qty: null, packSize: null, corrected: false, confidence: 0.95, raw: String(raw), normalized: norm };
   const segs = norm.split(/\bCORRECT\b/).map((s) => s.trim()).filter(Boolean);
   const corrected = segs.length > 1;
   let p = parseSegment(segs[0] || "", state);
@@ -430,6 +464,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
     if (!fix.items.length && fix.amount !== null && p.items.length) { p.items[p.items.length - 1].qty = fix.amount; p.items[p.items.length - 1].replaced = true; fix.amount = null; }
     // "100 ka namak ... nahi nahi, 80 ka" — a bare amount fixes the last amount line
     else if (!fix.items.length && !fix.extras.length && fix.amount !== null && p.extras.length) { const last = p.extras[p.extras.length - 1]; last.amount = fix.amount; last.replaced = true; fix.amount = null; }
+    fix.unpriced.forEach((fu) => { const ex = p.unpriced.find((x) => x.name === fu.name); if (ex) Object.assign(ex, fu); else p.unpriced.push(fu); });
     fix.extras.forEach((fe) => { const ex = p.extras.find((x) => x.name === fe.name); if (ex) { ex.amount = fe.amount; ex.replaced = true; } else p.extras.push({ ...fe, replaced: true }); });
     if (fix.payType) p.payType = fix.payType;
     if (fix.amount !== null) p.amount = fix.amount;
@@ -448,7 +483,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
 
   let intent: Intent = "unknown";
   const say = (...w: string[]) => has(t, ...w);
-  if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && !p.extras.length && p.amount === null) intent = "cancel";
+  if ((hasTok(t, "CANCEL") || say("ruko", "cancel", "stop")) && !p.items.length && !p.extras.length && !p.unpriced.length && p.amount === null) intent = "cancel";
   else if ((say("naya", "nayi", "new") && say("khata", "account", "customer", "grahak")) || (say("khata") && hasTok(t, "BANADO"))) intent = "new_customer";
   else if (say("call", "phone") && (say("karo", "lagao", "laga") || hasTok(t, "KARDO") || hasTok(t, "DEDO"))) intent = "call";
   else if (say("plan") || (say("aaj") && say("kya") && say("karna"))) intent = "plan";
@@ -457,8 +492,8 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   else if (say("kitna", "kitne") && say("bacha", "stock", "hai") && p.items.length) intent = "stock_query";
   else if (p.items.length === 1 && (p.amount !== null || p.items[0].explicit) && (hasTok(t, "KARDO") || say("rate", "daam", "price", "bhav", "keemat")) && !ids.length) { intent = "price"; if (p.amount === null) p.amount = p.items[0].qty; }
   else if (p.items.length && (say("aaya", "aaye", "aayi", "maal", "kharida", "kharide", "purchase", "mangaya", "stock") || (say("aa") && say("gaya", "gaye")))) intent = "stock_in";
-  else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
-  else if (p.items.length || p.extras.length) intent = "sale";
+  else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
+  else if (p.items.length || p.extras.length || p.unpriced.length) intent = "sale";
   else if ((ids.length || p.unknown) && p.amount !== null) intent = p.payType === "udhaar" ? "udhaar" : p.payType ? "payment" : "udhaar_or_payment";
   else if ((ids.length || p.unknown) && p.payType === "udhaar") intent = "udhaar";
 
@@ -483,6 +518,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
     customer: { ids, unknown: p.unknown, area: p.area },
     items: p.items.map((x) => ({ id: x.id, qty: x.qty, replaced: !!x.replaced, heard: x.heard })),
     extras: p.extras.map((x) => ({ name: x.name, amount: x.amount, replaced: !!x.replaced })),
+    unpriced: p.unpriced.map((x) => ({ name: x.name, qty: x.qty, unit: x.unit, label: x.label })),
     amount: p.amount,
     payment_type: p.payType,
     phone: p.phone,

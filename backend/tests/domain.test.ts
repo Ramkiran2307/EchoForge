@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, balance, entryWarnings, eveningSummary, morningPlan, overdueDays, passport } from "../lib/ledger.ts";
+import { applyAction, balance, entryWarnings, eveningSummary, morningPlan, overdueDays, passport, planVoid } from "../lib/ledger.ts";
 import { answer, understand } from "../lib/nlu-rules.ts";
 import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
@@ -135,5 +135,50 @@ describe("Telugu speech and compound numbers", () => {
     state.settings.reply = "telugu";
     expect(morningPlan(state, now).text).toMatch(/[\u0C00-\u0C7F]/);
     expect(eveningSummary(state, now).text).toContain("మొత్తం బాకీ");
+  });
+});
+
+describe("items the shop has not priced yet (new, empty shops)", () => {
+  const emptyShop = () => ({ ...demo(), items: [] });
+
+  it("never turns 'do kilo atta' into ₹2: it asks the price instead", () => {
+    const r = understand("Ramesh ko do kilo atta udhaar", emptyShop());
+    expect(r).toMatchObject({ intent: "sale", amount: null, payment_type: "udhaar", customer: { ids: ["c1"] } });
+    expect(r.unpriced).toEqual([{ name: "Atta", qty: 2, unit: "kg", label: "2 kg Atta" }]);
+  });
+
+  it("still uses the shop's own price when the item is listed, and mixes with amount lines", () => {
+    expect(understand("Ramesh ko do kilo atta udhaar", demo())).toMatchObject({ items: [{ id: "atta", qty: 2 }], unpriced: [] });
+    const mixed = understand("do kilo atta aur 100 ka namak cash", emptyShop());
+    expect(mixed.unpriced?.map((x) => x.label)).toEqual(["2 kg Atta"]);
+    expect(mixed.extras?.map((x) => [x.name, x.amount])).toEqual([["Namak", 100]]);
+  });
+
+  it("leaves plain amounts and cartons alone", () => {
+    expect(understand("Ramesh ko 500 udhaar", emptyShop())).toMatchObject({ intent: "udhaar", amount: 500, unpriced: [] });
+    expect(understand("Parle-G paanch carton aaya 48 ka carton", demo())).toMatchObject({ intent: "stock_in", qty: 240, unpriced: [] });
+  });
+});
+
+describe("removing a wrong entry ('galat entry')", () => {
+  it("recognises undo in Hinglish, English and Telugu, but not a normal correction", () => {
+    for (const t of ["pichli entry galat thi", "last entry cancel karo", "delete the last entry", "undo", "చివరి ఎంట్రీ తప్పు"]) {
+      expect(understand(t, demo()).intent, t).toBe("undo");
+    }
+    expect(understand("teen kilo atta galat do kilo", demo()).intent).toBe("sale");
+  });
+
+  it("skips removed entries in every balance and puts stock back", () => {
+    const state = demo();
+    const before = balance(state, "c1");
+    const plan = applyAction(state, { intent: "sale", items: [{ id: "atta", qty: 2 }], customerId: "c1", payType: "udhaar" });
+    const entry = { ...plan.entry, id: "e-wrong", ts: now, text: "", clipId: null, source: "typed" as const };
+    state.ledger.push(entry);
+    expect(balance(state, "c1")).toBe(before + 90);
+    const undo = planVoid(state, "e-wrong");
+    expect(undo.itemUpdates).toEqual([{ id: "atta", stock: state.items.find((i) => i.id === "atta")!.stock + 2 }]);
+    entry.voided = now;
+    expect(balance(state, "c1")).toBe(before);
+    expect(() => planVoid(state, "e-wrong")).toThrow(/already removed/);
   });
 });

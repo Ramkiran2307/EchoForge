@@ -164,8 +164,9 @@
   /* ------------------------------------------------------------------------
      Selectors — balances, overdue, stock velocity, metrics
      ------------------------------------------------------------------------ */
-  function custEntries(state, cid) {
-    return state.ledger.filter((e) => e.customerId === cid && (e.type === "udhaar" || e.type === "payment" || (e.type === "sale" && e.payType === "udhaar")));
+  const live = (state) => state.ledger.filter((e) => !e.voided);   // removed ("galat") entries never count
+  function custEntries(state, cid, withRemoved = false) {
+    return (withRemoved ? state.ledger : live(state)).filter((e) => e.customerId === cid && (e.type === "udhaar" || e.type === "payment" || (e.type === "sale" && e.payType === "udhaar")));
   }
   function balance(state, cid) {
     return round2(custEntries(state, cid).reduce((s, e) => s + (e.type === "payment" ? -e.amount : e.amount), 0));
@@ -200,7 +201,7 @@
   function itemStats(state, id, now = Date.now()) {
     const it = state.items.find((x) => x.id === id);
     let sold14 = 0, last = null;
-    state.ledger.forEach((e) => {
+    live(state).forEach((e) => {
       if (e.type !== "sale" || !e.items) return;
       const l = e.items.find((x) => x.id === id);
       if (!l) return;
@@ -218,7 +219,7 @@
   }
   function daySeries(state, days = 40, now = Date.now()) {
     const out = Array.from({ length: days }, (_, i) => ({ d: days - 1 - i, sales: 0, udhaar: 0, collected: 0 }));
-    state.ledger.forEach((e) => {
+    live(state).forEach((e) => {
       const d = daysAgo(e.ts, now);
       if (d >= days) return;
       const row = out[days - 1 - d];
@@ -282,7 +283,7 @@
     const got = s.reduce((a, r) => a + r.collected, 0);
     const recovery = given ? Math.min(1, got / given) : 1;
     let cogs = 0, rev = 0;
-    state.ledger.forEach((e) => {
+    live(state).forEach((e) => {
       if (e.type !== "sale" || daysAgo(e.ts, now) >= 40) return;
       e.items.forEach((l) => { const it = state.items.find((x) => x.id === l.id); rev += l.qty * l.price; cogs += l.qty * (it ? it.buy : l.price); });
     });
@@ -290,8 +291,8 @@
     const stockValue = state.items.reduce((a, it) => a + it.stock * it.buy, 0);
     const turnover = stockValue ? (cogs / 40 * 30) / stockValue : 0;
     const deadValue = state.items.filter((it) => itemStats(state, it.id, now).tag === "dead").reduce((a, it) => a + it.stock * it.buy, 0);
-    const voiceProof = state.ledger.filter((e) => e.clipId || e.source === "voice").length;
-    const entries = state.ledger.length;
+    const voiceProof = live(state).filter((e) => e.clipId || e.source === "voice").length;
+    const entries = live(state).length;
     const late = state.customers.filter((c) => overdueDays(state, c.id, now) >= 30 && balance(state, c.id) > 0).length;
 
     const scores = {
@@ -319,6 +320,11 @@
       if (low.length) parts.push(`మరియు ${low.slice(0, 2).map((x) => `${x.it.name.replace(/ \d.*$/, "")} ఇంకా ${Math.max(0, Math.floor(x.s.daysLeft))} రోజులకే ఉంది`).join(", ")}`);
       return { text: parts.join(", ") + ".", calls, low };
     }
+    if (replyLang(reply) === "hindi") {
+      parts.push(calls.length ? `आज ${calls.length} ${calls.length === 1 ? "व्यक्ति" : "लोगों"} को कॉल करनी है` : "आज किसी को कॉल नहीं करनी");
+      if (low.length) parts.push(`और ${low.slice(0, 2).map((x) => `${x.it.name.replace(/ \d.*$/, "")} ${Math.max(0, Math.floor(x.s.daysLeft))} दिन का बचा है`).join(", ")}`);
+      return { text: parts.join(", ") + "।", calls, low };
+    }
     if (replyLang(reply) === "english") {
       parts.push(calls.length ? `Today, call ${calls.length} ${calls.length === 1 ? "customer" : "customers"}` : "No calls needed today");
       if (low.length) parts.push(`and ${low.slice(0, 2).map((x) => { const d = Math.max(0, Math.floor(x.s.daysLeft)); return `${x.it.name.replace(/ \d.*$/, "")} has ${d} ${d === 1 ? "day" : "days"} of stock left`; }).join(", ")}`);
@@ -331,6 +337,7 @@
   function eveningSummary(state, now = Date.now(), reply = "hinglish") {
     const t = today(state, now);
     if (replyLang(reply) === "telugu") return { text: `ఈ రోజు ${money(t.sales)} అమ్మకాలు జరిగాయి. ${money(t.udhaar)} అప్పు ఇచ్చారు, ${money(t.collected)} తిరిగి వచ్చింది. మొత్తం బాకీ ${money(outstanding(state))}.`, t };
+    if (replyLang(reply) === "hindi") return { text: `आज ${money(t.sales)} की बिक्री हुई। ${money(t.udhaar)} उधार गया, ${money(t.collected)} वापस आया। कुल बाकी ${money(outstanding(state))}।`, t };
     if (replyLang(reply) === "english") return { text: `Today's sales were ${money(t.sales)}. ${money(t.udhaar)} given on credit, ${money(t.collected)} collected. Total due ${money(outstanding(state))}.`, t };
     return { text: `Aaj ${money(t.sales)} ki bikri hui. ${money(t.udhaar)} udhaar gaya, ${money(t.collected)} wapas aaya. Kul baaki ${money(outstanding(state))}.`, t };
   }
@@ -391,5 +398,18 @@
     return null;
   }
 
-  K.data = { ITEMS, CUSTOMERS, DAY, seed, store, apply, balance, overdueDays, usualUdhaar, payDots, itemStats, daySeries, today, outstanding, alerts, passport, morningPlan, eveningSummary, callList, callsThisWeek, inCallWindow, custEntries, money, money2, billTotal, lineTotal, daysAgo, uid, round2 };
+  /** "Galat entry": mark it removed (kept in history, crossed out) and put back the stock or
+      price it changed. Every total skips removed entries. */
+  function voidEntry(state, id, now = Date.now()) {
+    const e = state.ledger.find((x) => x.id === id);
+    if (!e || e.voided || e.type === "customer") return null;
+    const item = (iid) => state.items.find((x) => x.id === iid);
+    if (e.type === "sale") (e.items || []).forEach((l) => { const it = l.id && item(l.id); if (it) it.stock = round2(it.stock + l.qty); });
+    if (e.type === "stock") (e.items || []).forEach((l) => { const it = l.id && item(l.id); if (it) it.stock = round2(it.stock - l.qty); });
+    if (e.type === "price" && e.old != null) { const it = item(e.items[0].id); if (it && it.sell === e.items[0].price) it.sell = e.old; }
+    e.voided = now;
+    return e;
+  }
+
+  K.data = { ITEMS, CUSTOMERS, DAY, seed, store, apply, voidEntry, live, balance, overdueDays, usualUdhaar, payDots, itemStats, daySeries, today, outstanding, alerts, passport, morningPlan, eveningSummary, callList, callsThisWeek, inCallWindow, custEntries, money, money2, billTotal, lineTotal, daysAgo, uid, round2 };
 })(window.KathAI = window.KathAI || {});

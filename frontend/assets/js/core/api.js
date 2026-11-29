@@ -203,7 +203,9 @@
     clip: (id) => request("clips/" + encodeURIComponent(id)),
     runCall: (customer_id, simulate_outcome) => request("calls/run", { method: "POST", data: { customer_id, simulate_outcome } }),
     outbox: (customer_id, kind) => request("outbox", { method: "POST", data: { customer_id, kind } }),
+    paymentLink: (customer_id) => request("outbox", { method: "POST", data: { customer_id, kind: "payment_link", send_sms: false } }),
     patchShop: (data) => request("shop", { method: "PATCH", data }),
+    removeEntry: (entryId, revision) => request("entries", { method: "PATCH", data: { entry_id: entryId, confirmed: true, revision } }),
     consent: (customer_id, channel, allowed) => request("shop", { method: "POST", data: { customer_id, channel, allowed } }),
     deleteShop: () => request("shop", { method: "DELETE", data: { confirm: "DELETE" } }),
   };

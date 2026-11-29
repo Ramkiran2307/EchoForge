@@ -155,9 +155,16 @@
       const spokenText = telugu
         ? String(text).replace(/(\d),(\d)/g, "$1$2").replace(/₹\s?([\d.]+)/g, "$1 రూపాయలు")
         : String(text).replace(/₹/g, opts.english ? "rupees " : "rupaye ").replace(/(\d),(\d)/g, "$1$2");
-      const u = new SpeechSynthesisUtterance(spokenText);
       const v = pickVoice(text);
-      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = telugu ? "te-IN" : "en-IN";
+      // Most Windows PCs and Chrome have no Telugu voice. Without one, the browser reads Telugu
+      // letters with an English voice (silence or garbage), so stay quiet and say why, once.
+      // Signed-in shops hear Telugu from Sarvam instead (counter.js plays that before reaching here).
+      if (telugu && !v) {
+        if (!speak.warned) { speak.warned = true; window.dispatchEvent(new CustomEvent("kathai:no-voice", { detail: { lang: "te-IN" } })); }
+        return res();
+      }
+      const u = new SpeechSynthesisUtterance(spokenText);
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-IN";
       u.rate = opts.rate || 0.95;
       let done = false;
       const end = () => { if (!done) { done = true; res(); } };

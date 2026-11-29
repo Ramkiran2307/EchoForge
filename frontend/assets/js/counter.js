@@ -18,15 +18,17 @@
      Spoken lines are fixed templates written in code, never AI-translated, so names and amounts cannot change. */
   const voiceOf = (st) => (st.reply === "telugu" || st.lang === "te-IN" ? "telugu" : st.reply === "english" ? "english" : st.lang === "hi-IN" ? "hindi" : "hinglish");
   const VOICE_SETTINGS = {
-    hinglish: { lang: "en-IN", reply: "hinglish" }, hindi: { lang: "hi-IN", reply: "hinglish" },
+    hinglish: { lang: "en-IN", reply: "hinglish" }, hindi: { lang: "hi-IN", reply: "hindi" },
     english: { lang: "en-IN", reply: "english" }, telugu: { lang: "te-IN", reply: "telugu" },
   };
   const EN = () => S.settings.reply === "english";
   const TE = () => S.settings.reply === "telugu";
+  /** Hindi chosen: replies and screen text in Hindi script (देवनागरी). Older shops saved Hindi as lang hi-IN + reply hinglish. */
+  const HI = () => !EN() && !TE() && (S.settings.reply === "hindi" || S.settings.lang === "hi-IN");
   /** Reply language for shared helpers: "hinglish" | "english" | "telugu". */
-  const RL = () => (TE() ? "telugu" : EN() ? "english" : "hinglish");
+  const RL = () => (TE() ? "telugu" : EN() ? "english" : HI() ? "hindi" : "hinglish");
   /* A line without a Telugu version falls back to English, which most Telugu shopkeepers read more easily than Hinglish. */
-  const T = (hinglish, english, telugu) => (TE() ? telugu ?? english : EN() ? english : hinglish);
+  const T = (hinglish, english, telugu, hindi) => (TE() ? telugu ?? english : EN() ? english : HI() ? hindi ?? hinglish : hinglish);
   /* Sarvam listens in the shop's language; Hinglish and English are auto-detected. */
   const sttLang = () => (["hi-IN", "te-IN"].includes(S.settings.lang) ? S.settings.lang : "unknown");
   /* The voice follows the script of the line itself, so an English fallback line is not read in a Telugu voice. */
@@ -73,12 +75,29 @@
     "Kuch suna nahi": "ఏమీ వినిపించలేదు",
     "Jawab sun rahi hoon…": "మీ జవాబు వింటున్నాను…",
   };
-  const L = (line) => (TE() ? TE_LINES[line] || EN_LINES[line] : EN() && EN_LINES[line]) || line;
+  const HI_LINES = {
+    "Theek hai, ruk gaye.": "ठीक है, रुक गए।", "Theek hai.": "ठीक है।", "Theek hai, cancel.": "ठीक है, रद्द कर दिया।",
+    "Theek hai, nahi likha.": "ठीक है, नहीं लिखा।", "Theek hai, nahi likha. Kuch save nahi hua.": "ठीक है, नहीं लिखा। कुछ सेव नहीं हुआ।",
+    "Kuch gadbad hui. Phir se boliye.": "कुछ गड़बड़ हुई। फिर से बोलिए।", "Kuch gadbad hui.": "कुछ गड़बड़ हुई।",
+    "Voice entry abhi process nahi hui.": "वॉइस एंट्री अभी प्रोसेस नहीं हुई।",
+    "Samajh nahi aaya. Button dabaiye ya phir boliye.": "समझ नहीं आया। बटन दबाइए या फिर बोलिए।",
+    "Thoda shor hai, ek baar phir boliye.": "थोड़ा शोर है, एक बार फिर बोलिए।", "Baad mein process hoga.": "बाद में प्रोसेस होगा।",
+    "Naam kya hai?": "नाम क्या है?", "Cash ya udhaar?": "नकद या उधार?", "Kitne rupaye?": "कितने रुपये?",
+    "Kiske khate mein likhoon?": "किसके खाते में लिखूँ?", "Abhi kisi ko call nahi karni.": "अभी किसी को कॉल नहीं करनी।",
+    "Abhi call ka samay nahi.": "अभी कॉल का समय नहीं।", "Kuch suna nahi": "कुछ सुना नहीं", "Jawab sun rahi hoon…": "जवाब सुन रही हूँ…",
+  };
+  const L = (line) => (HI() ? HI_LINES[line] : TE() ? TE_LINES[line] || EN_LINES[line] : EN() && EN_LINES[line]) || line;
+
+  /* Screen text in the chosen language. Hinglish is the key; [English, Telugu, Hindi]. */
+  const UI_TEXT = {"Har rupaye ka hisaab":["Every rupee, accounted for","ప్రతి రూపాయి లెక్క","हर रुपये का हिसाब"],"Kya bacha, kya bika":["What's left, what sold","ఏం మిగిలింది, ఏం అమ్ముడైంది","क्या बचा, क्या बिका"],"Aapki dukaan ka report card":["Your shop's report card","మీ దుకాణం రిపోర్ట్ కార్డ్","आपकी दुकान का रिपोर्ट कार्ड"],"Dukaan aur awaaz":["Shop and voice","దుకాణం మరియు వాయిస్","दुकान और आवाज़"],"Naam ya gali dhoondhiye…":["Search name or street…","పేరు లేదా వీధి వెతకండి…","नाम या गली ढूँढिए…"],"Baaki":["Due","బాకీ","बाकी"],"Din":["Days","రోజులు","दिन"],"Naam":["Name","పేరు","नाम"],"+ Naya khata (bol kar)":["+ New account (by voice)","+ కొత్త ఖాతా (మాట్లాడి)","+ नया खाता (बोलकर)"],"Abhi koi khata nahi hai.":["No accounts yet.","ఇంకా ఖాతాలు లేవు.","अभी कोई खाता नहीं है।"],"Koi nahi mila.":["No one found.","ఎవరూ దొరకలేదు.","कोई नहीं मिला।"],"Abhi koi entry nahi.":["No entries yet.","ఇంకా ఎంట్రీలు లేవు.","अभी कोई एंट्री नहीं।"],"AI call ki permission":["AI call permission","AI కాల్ అనుమతి","AI कॉल की अनुमति"],"WhatsApp ki permission":["WhatsApp permission","WhatsApp అనుమతి","WhatsApp की अनुमति"],"Galat number":["Wrong number","తప్పు నంబర్","गलत नंबर"],"Vivaad":["Disputed","వివాదం","विवाद"],"Stock ki keemat":["Stock value","స్టాక్ విలువ","स्टॉक की कीमत"],"Kharid daam par":["At purchase price","కొనుగోలు ధర వద్ద","खरीद दाम पर"],"Kam stock":["Low stock","తక్కువ స్టాక్","कम स्टॉक"],"4 din se kam bacha":["Under 4 days left","4 రోజుల కంటే తక్కువ మిగిలింది","4 दिन से कम बचा"],"Bechne vs kharid daam":["Selling vs buying price","అమ్మకం vs కొనుగోలు ధర","बेचने बनाम खरीद दाम"],"Sab":["All","అన్నీ","सब"],"Bechna":["Sell","అమ్మకం","बेचना"],"Kharid":["Buy","కొనుగోలు","खरीद"],"Roz":["Per day","రోజుకు","रोज़"],"Kitne din":["Days left","ఎన్ని రోజులు","कितने दिन"],"12 din ke liye":["For 12 days","12 రోజులకు","12 दिन के लिए"],"Koi call nahi chal rahi":["No call in progress","ఏ కాల్ జరగడం లేదు","कोई कॉल नहीं चल रही"],"Customer ka jawab (simulate):":["Customer's reply (simulate):","కస్టమర్ సమాధానం (simulate):","ग्राहक का जवाब (सिमुलेट):"],"Date dega":["Will give a date","తేదీ చెబుతారు","तारीख देगा"],"Thoda abhi":["Part now","కొంచెం ఇప్పుడు","थोड़ा अभी"],"Nahi de sakta":["Can't pay","ఇవ్వలేను","नहीं दे सकता"],"Call mat karo":["Don't call","కాల్ చేయవద్దు","कॉल मत करो"],"Abhi koi call nahi hui.":["No calls yet.","ఇంకా కాల్స్ లేవు.","अभी कोई कॉल नहीं हुई।"],"Bank ke saath share karo":["Share with bank","బ్యాంక్‌తో షేర్ చేయండి","बैंक के साथ शेयर करो"],"Score ka hisaab · code se, AI se nahi":["How the score is worked out · by code, not AI","స్కోర్ లెక్క · కోడ్‌తో, AI తో కాదు","स्कोर का हिसाब · कोड से, AI से नहीं"],"Bikri ki niyamitata":["Sales consistency","అమ్మకాల క్రమబద్ధత","बिक्री की नियमितता"],"Roz ka hisaab":["Daily records","రోజువారీ లెక్క","रोज़ का हिसाब"],"Udhaar wapsi":["Credit recovery","అప్పు వసూలు","उधार वापसी"],"Stock ki sehat":["Stock health","స్టాక్ ఆరోగ్యం","स्टॉक की सेहत"],"Late payers ka risk":["Late-payer risk","ఆలస్య చెల్లింపుదారుల ప్రమాదం","देर से चुकाने वालों का जोखिम"],"40 din ki bikri":["40-day sales","40 రోజుల అమ్మకాలు","40 दिन की बिक्री"],"Kul entries":["Total entries","మొత్తం ఎంట్రీలు","कुल एंट्री"],"Roz ki bikri · 40 din":["Daily sales · 40 days","రోజువారీ అమ్మకాలు · 40 రోజులు","रोज़ की बिक्री · 40 दिन"],"Yeh card sirf tab bank tak jaata hai jab aap share karein. Customer ke phone number kabhi nahi dikhte.":["This card reaches a bank only when you share it. Customers' phone numbers are never shown.","మీరు షేర్ చేసినప్పుడే ఈ కార్డ్ బ్యాంక్‌కు వెళ్తుంది. కస్టమర్ల ఫోన్ నంబర్లు ఎప్పుడూ కనిపించవు.","यह कार्ड तभी बैंक तक जाता है जब आप शेयर करें। ग्राहकों के फ़ोन नंबर कभी नहीं दिखते।"],"Print/PDF view khul raha hai — yahi bank ko jayega.":["Opening the print/PDF view — this is what the bank sees.","ప్రింట్/PDF వ్యూ తెరుచుకుంటోంది — బ్యాంక్‌కు ఇదే వెళ్తుంది.","प्रिंट/PDF व्यू खुल रहा है — यही बैंक को जाएगा।"],"Dukaan":["Shop","దుకాణం","दुकान"],"Receipts aur Lending Passport par yahi naam dikhega.":["This name appears on receipts and the Lending Passport.","రసీదులు మరియు లెండింగ్ పాస్‌పోర్ట్‌లో ఈ పేరు కనిపిస్తుంది.","रसीदों और लेंडिंग पासपोर्ट पर यही नाम दिखेगा।"],"Dukaan ka naam":["Shop name","దుకాణం పేరు","दुकान का नाम"],"Malik ka naam":["Owner's name","యజమాని పేరు","मालिक का नाम"],"Gali / area":["Street / area","వీధి / ప్రాంతం","गली / इलाका"],"UPI links isi ID se bante hain (simulated).":["UPI links are made with this ID (simulated).","UPI లింకులు ఈ ID తో తయారవుతాయి (simulated).","UPI लिंक इसी ID से बनते हैं (सिमुलेटेड)।"],"Awaaz":["Voice","వాయిస్","आवाज़"],"Bolne aur sunne ki settings.":["Speaking and listening settings.","మాట్లాడటం మరియు వినడం సెట్టింగ్స్.","बोलने और सुनने की सेटिंग्स।"],"Bolne ki bhasha":["Speaking language","మాట్లాడే భాష","बोलने की भाषा"],"Sabhi mein same item naam samjhe jaate hain. English ya Telugu chunne par KathAI usi bhasha mein jawab deta hai.":["Item names are understood in every language. KathAI replies in the language you choose.","అన్ని భాషల్లో వస్తువుల పేర్లు అర్థమవుతాయి. మీరు ఎంచుకున్న భాషలోనే KathAI సమాధానం ఇస్తుంది.","सभी भाषाओं में आइटम के नाम समझे जाते हैं। KathAI आपकी चुनी भाषा में जवाब देता है।"],"Jawab bol kar sunao":["Speak replies aloud","సమాధానాలు చదివి వినిపించు","जवाब बोलकर सुनाओ"],"Bolne ki speed":["Speaking speed","మాట్లాడే వేగం","बोलने की गति"],"Chup rehne par ruk jao":["Stop listening after silence","నిశ్శబ్దం తర్వాత ఆపు","चुप रहने पर रुक जाओ"],"Save hone par chime":["Chime when saved","సేవ్ అయినప్పుడు శబ్దం","सेव होने पर आवाज़"],"Hamesha vinamra, kabhi dhamki nahi.":["Always polite, never threatening.","ఎప్పుడూ మర్యాదగా, బెదిరింపు లేకుండా.","हमेशा विनम्र, कभी धमकी नहीं।"],"Call ka samay":["Calling hours","కాల్ సమయం","कॉल का समय"],"Har customer ko max":["Max per customer","ప్రతి కస్టమర్‌కు గరిష్ఠం","हर ग्राहक को अधिकतम"],"Abhi simulated. Asli APIs baad mein plug hongi.":["Simulated for now. Real APIs plug in later.","ప్రస్తుతం simulated. అసలు APIలు తర్వాత కలుపుతాం.","अभी सिमुलेटेड। असली API बाद में जुड़ेंगी।"],"20 items, 8 customers, 40 din ka data wapas aa jayega.":["Brings back 20 items, 8 customers and 40 days of data.","20 వస్తువులు, 8 కస్టమర్లు, 40 రోజుల డేటా తిరిగి వస్తుంది.","20 आइटम, 8 ग्राहक, 40 दिन का डेटा वापस आ जाएगा।"],"Pakka? Dobara dabaiye":["Sure? Tap again","ఖచ్చితమా? మళ్ళీ నొక్కండి","पक्का? दोबारा दबाइए"],"Mic band hai":["Mic is off","మైక్ ఆఫ్‌లో ఉంది","माइक बंद है"],"Browser mein microphone allow kijiye, ya neeche likh kar entry kijiye.":["Allow the microphone in your browser, or type the entry below.","బ్రౌజర్‌లో మైక్రోఫోన్‌ను అనుమతించండి, లేదా కింద టైప్ చేయండి.","ब्राउज़र में माइक्रोफ़ोन की अनुमति दीजिए, या नीचे लिखकर एंट्री कीजिए।"],"Samajh nahi aaya":["Didn't understand","అర్థం కాలేదు","समझ नहीं आया"],"Haan / Nahi ya option ka naam likhiye.":["Type yes / no or the option's name.","అవును / కాదు లేదా ఆప్షన్ పేరు టైప్ చేయండి.","हाँ / नहीं या विकल्प का नाम लिखिए।"],"Bol rahe hain… chup hone par ruk jayega":["Listening… stops when you go quiet","వింటున్నాను… మీరు ఆగితే ఆగిపోతుంది","सुन रहे हैं… चुप होने पर रुक जाएगा"],"Is browser mein voice nahi chalti. Neeche likh kar entry kijiye (Chrome ya Edge mein voice chalegi).":["Voice doesn't work in this browser. Type the entry below (voice works in Chrome or Edge).","ఈ బ్రౌజర్‌లో వాయిస్ పనిచేయదు. కింద టైప్ చేయండి (Chrome లేదా Edge లో వాయిస్ పనిచేస్తుంది).","इस ब्राउज़र में आवाज़ नहीं चलती। नीचे लिखकर एंट्री कीजिए (Chrome या Edge में आवाज़ चलेगी)।"],"Udhaar bill":["Credit bill","అప్పు బిల్","उधार बिल"],"Cash bill":["Cash bill","నగదు బిల్","नकद बिल"],"UPI bill":["UPI bill","UPI బిల్","UPI बिल"],"Udhaar":["Credit","అప్పు","उधार"],"Stock in":["Stock in","స్టాక్ వచ్చింది","स्टॉक आया"],"Naya khata":["New account","కొత్త ఖాతా","नया खाता"]};
+  const U = (s) => { const t = UI_TEXT[s]; return !t ? s : TE() ? t[1] : EN() ? t[0] : HI() ? t[2] : s; };
   const EN_BUTTONS = { Haan: "Yes", Nahi: "No", Udhaar: "Credit", "Paise mile": "Money received" };
   const EN_LABELS = { Sawaal: "Question", "Kaun se?": "Which one?", "Sahi hai?": "Confirm", "Kya hua?": "What happened?", "Dobara check": "Double check", Naam: "Name", "Naya khata": "New account", "Naya khata?": "New account?" };
   const TE_BUTTONS = { Haan: "అవును", Nahi: "కాదు", Udhaar: "అప్పు", "Paise mile": "డబ్బు అందింది" };
   const TE_LABELS = { Sawaal: "ప్రశ్న", "Kaun se?": "ఎవరు?", "Sahi hai?": "సరేనా?", "Kya hua?": "ఏమైంది?", "Dobara check": "మళ్ళీ చూడండి", Naam: "పేరు", "Naya khata": "కొత్త ఖాతా", "Naya khata?": "కొత్త ఖాతా?" };
-  const button = (label) => (TE() ? TE_BUTTONS[label] || EN_BUTTONS[label] : EN() && EN_BUTTONS[label]) || label;
+  const HI_BUTTONS = { Haan: "हाँ", Nahi: "नहीं", Udhaar: "उधार", "Paise mile": "पैसे मिले", Credit: "उधार" };
+  const HI_LABELS = { Sawaal: "सवाल", "Kaun se?": "कौन से?", "Sahi hai?": "सही है?", "Kya hua?": "क्या हुआ?", "Dobara check": "दोबारा जाँच", Naam: "नाम", "Naya khata": "नया खाता", "Naya khata?": "नया खाता?", Payment: "भुगतान", Amount: "रकम", Permission: "अनुमति", "Late payer": "देर से चुकाने वाले", "AI call": "AI कॉल", "AI calls": "AI कॉल" };
+  const button = (label) => (HI() ? HI_BUTTONS[label] : TE() ? TE_BUTTONS[label] || EN_BUTTONS[label] : EN() && EN_BUTTONS[label]) || label;
   const AU = K.auth;
   const demoProfile = !AU.isDemo() && AU.session();
   if (demoProfile?.shop && S.store.account !== demoProfile.user.id) {
@@ -132,6 +151,10 @@
   /* ========================================================================
      Toasts
      ======================================================================== */
+  // The browser has no Telugu voice (common on Windows): replies stay on screen; Sarvam speaks Telugu after login.
+  window.addEventListener("kathai:no-voice", () => toast("Telugu voice not available here",
+    API.DEMO_MODE ? "This browser has no Telugu voice, so replies are shown on screen. Log in to hear KathAI speak Telugu (Sarvam)."
+                  : "Replies are shown on screen. Check your internet: Telugu speech comes from Sarvam.", "warn"));
   function toast(title, text, kind = "ok") {
     const ic = kind === "wa" ? `<span class="wa-ic"><svg width="15" height="15"><use href="#i-wa"/></svg></span>` : `<span class="ic" style="${kind === "warn" ? "background:var(--sindoor)" : ""}"><svg width="14" height="14"><use href="#${kind === "warn" ? "i-x" : "i-check"}"/></svg></span>`;
     const t = document.createElement("div");
@@ -145,15 +168,19 @@
      Shared bits
      ======================================================================== */
   function describe(e) {
+    if (e.voided) return { ...describeEntry(e), tag: T("Hata di", "Removed", "తీసేశారు", "हटा दी"), sign: "" };
+    return describeEntry(e);
+  }
+  function describeEntry(e) {
     const c = e.customerId ? cust(e.customerId) : null;
     const lines = (e.items || []).map((l) => { const it = l.id && item(l.id); return it ? `${l.qty} ${shortItem(it)}` : l.name ? `${m(l.price)} ${l.name}` : ""; }).filter(Boolean).join(", ");
     switch (e.type) {
-      case "sale": return { tag: e.payType === "udhaar" ? "Udhaar bill" : e.payType === "upi" ? "UPI bill" : "Cash bill", txt: `${c ? `<b>${esc(c.short)}</b> · ` : ""}${esc(lines)}`, amt: e.amount, sign: e.payType === "udhaar" ? "+" : "", say: e.text || `${c ? c.short + ", " : ""}${lines}, ${e.payType}` };
-      case "udhaar": return { tag: "Udhaar", txt: `<b>${esc(c ? c.short : "?")}</b> · ${esc(e.text || "udhaar")}`, amt: e.amount, sign: "+", say: e.text || `${c && c.short} ko ${e.amount} udhaar` };
-      case "payment": return { tag: "Payment", txt: `<b>${esc(c ? c.short : "?")}</b> ne diye`, amt: e.amount, sign: "−", say: e.text || `${c && c.short} ne ${e.amount} diye` };
-      case "stock": return { tag: "Stock in", txt: esc(`${lines} aaya`), amt: e.amount, sign: "", say: e.text || `${lines} aaya` };
+      case "sale": return { tag: e.payType === "udhaar" ? U("Udhaar bill") : e.payType === "upi" ? U("UPI bill") : U("Cash bill"), txt: `${c ? `<b>${esc(c.short)}</b> · ` : ""}${esc(lines)}`, amt: e.amount, sign: e.payType === "udhaar" ? "+" : "", say: e.text || `${c ? c.short + ", " : ""}${lines}, ${e.payType}` };
+      case "udhaar": return { tag: U("Udhaar"), txt: `<b>${esc(c ? c.short : "?")}</b> · ${esc(e.text || "udhaar")}`, amt: e.amount, sign: "+", say: e.text || `${c && c.short} ko ${e.amount} udhaar` };
+      case "payment": return { tag: "Payment", txt: `<b>${esc(c ? c.short : "?")}</b>${T(" ne diye", " paid", " చెల్లించారు", " ने दिए")}`, amt: e.amount, sign: "−", say: e.text || `${c && c.short} ne ${e.amount} diye` };
+      case "stock": return { tag: U("Stock in"), txt: esc(`${lines} ${T("aaya", "received", "వచ్చింది", "आया")}`), amt: e.amount, sign: "", say: e.text || `${lines} aaya` };
       case "price": { const it = item(e.items[0].id); return { tag: "Price", txt: esc(`${it ? shortItem(it) : ""}: ${m(e.old)} → ${m(e.items[0].price)}`), amt: null, say: e.text }; }
-      case "customer": return { tag: "Naya khata", txt: `<b>${esc(c ? c.name : "")}</b>`, amt: null, say: e.text || `Naya khata ${c && c.name}` };
+      case "customer": return { tag: U("Naya khata"), txt: `<b>${esc(c ? c.name : "")}</b>`, amt: null, say: e.text || `Naya khata ${c && c.name}` };
     }
     return { tag: e.type, txt: "", amt: e.amount, say: e.text };
   }
@@ -172,6 +199,30 @@
   }
   function bindPlays(root) {
     $$("[data-play]", root).forEach((b) => b.addEventListener("click", () => { const e = S.ledger.find((x) => x.id === b.dataset.play); if (e) playEntry(b, e); }));
+    $$("[data-undo]", root).forEach((b) => b.addEventListener("click", () => armUndo(b)));
+  }
+  /* ---- "Galat entry": remove a wrong entry. It stays in the history, crossed out; totals skip it. ---- */
+  const undoBtn = (e) => (e.voided || e.type === "customer" ? "<span></span>" : `<button class="undo" type="button" data-undo="${e.id}" title="${esc(T("Galat entry? Hatao", "Wrong entry? Remove it", "తప్పు ఎంట్రీ? తీసేయండి", "गलत एंट्री? हटाओ"))}">${esc(T("Galat", "Wrong", "తప్పు", "गलत"))}</button>`);
+  function armUndo(b) {
+    if (!b.classList.contains("armed")) {
+      b.classList.add("armed"); b.textContent = T("Pakka?", "Sure?", "ఖచ్చితమా?", "पक्का?");
+      setTimeout(() => { if (b.isConnected && b.classList.contains("armed")) { b.classList.remove("armed"); b.textContent = T("Galat", "Wrong", "తప్పు", "गलत"); } }, 4000);
+      return;
+    }
+    b.disabled = true;
+    removeEntryById(b.dataset.undo).catch((error) => { apiError(error); b.disabled = false; });
+  }
+  async function removeEntryById(id) {
+    const before = S.ledger.find((x) => x.id === id);
+    if (!before) return null;
+    if (API.DEMO_MODE) { if (!D.voidEntry(S, id)) return null; store.save(); }
+    else { await API.removeEntry(id, S.revision); await syncAfterSave(); }
+    const c = before.customerId ? cust(before.customerId) : null;
+    const msg = c ? T(`Entry hata di. ${c.short} ka baaki ab ${m(D.balance(S, c.id))}.`, `Entry removed. ${c.short} now owes ${m(D.balance(S, c.id))}.`, `ఎంట్రీ తీసేశాను. ${c.short} బాకీ ఇప్పుడు ${m(D.balance(S, c.id))}.`, `एंट्री हटा दी। ${c.short} का बाकी अब ${m(D.balance(S, c.id))}।`)
+      : T("Entry hata di.", "Entry removed.", "ఎంట్రీ తీసేశాను.", "एंट्री हटा दी।");
+    toast(T("Galat entry hata di", "Wrong entry removed", "తప్పు ఎంట్రీ తీసేశాను", "गलत एंट्री हटा दी"), msg);
+    refresh();
+    return msg;
   }
   const yesNo = [{ label: "Haan", value: "yes", cls: "yes" }, { label: "Nahi", value: "no", cls: "no" }];
 
@@ -304,7 +355,7 @@
             <div class="rows">${al.length ? al.map((a) => `<div class="alert"><span class="status ${a.level}"><i></i>${a.level === "critical" ? "Critical" : "Warning"}</span><span>${esc(a.text)}</span><a href="#${a.kind === "late" ? "khata/" + a.id : "stock"}">View →</a></div>`).join("") : `<div class="empty">All clear</div>`}</div>
           </div>
           <div class="blk"><div class="blk__k"><span class="label">Recent entries</span><a class="label label--red" href="#khata">View all →</a></div>
-            <div class="rows">${recent.map((e) => { const d = describe(e); return `<div class="row" style="grid-template-columns:44px 92px 1fr auto 30px"><span class="label label--muted">${fmtTime(e.ts)}</span><span class="tag">${esc(d.tag)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.txt}${e.clipId ? `<span class="vtag">Voice</span>` : ""}</span><span class="row__a">${d.amt != null ? (d.sign || "") + m(d.amt) : ""}</span><button class="play" data-play="${e.id}" aria-label="Replay"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`; }).join("")}</div>
+            <div class="rows">${recent.map((e) => { const d = describe(e); return `<div class="row${e.voided ? " is-void" : ""}" style="grid-template-columns:44px 92px 1fr auto auto 30px"><span class="label label--muted">${fmtTime(e.ts)}</span><span class="tag">${esc(d.tag)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.txt}${e.clipId ? `<span class="vtag">Voice</span>` : ""}</span><span class="row__a">${d.amt != null ? (d.sign || "") + m(d.amt) : ""}</span>${undoBtn(e)}<button class="play" data-play="${e.id}" aria-label="Replay"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`; }).join("")}</div>
           </div>
         </div>`;
       },
@@ -319,16 +370,16 @@
 
     /* ---------------------------------------------------------------- KHATA */
     khata: {
-      title: () => ["[02] Khata", "Har rupaye ka hisaab"],
+      title: () => ["[02] Khata", U("Har rupaye ka hisaab")],
       html(arg) {
         const sel = cust(arg) || [...S.customers].sort((a, b) => D.balance(S, b.id) - D.balance(S, a.id))[0];
         ui.khataSel = sel?.id ?? null;
         return `<div class="kh"><div class="kh__list">
-          <div class="kh__search"><input id="khQ" type="search" placeholder="Naam ya gali dhoondhiye…" value="${esc(ui.khataQ)}" aria-label="Search customers"></div>
-          <div class="kh__sort">${[["bal", "Baaki"], ["od", "Din"], ["name", "Naam"]].map(([k, l]) => `<button data-sort="${k}" class="${ui.khataSort === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          <div class="kh__search"><input id="khQ" type="search" placeholder="${U(U("Naam ya gali dhoondhiye…"))}" value="${esc(ui.khataQ)}" aria-label="Search customers"></div>
+          <div class="kh__sort">${[["bal", U("Baaki")], ["od", U("Din")], ["name", U("Naam")]].map(([k, l]) => `<button data-sort="${k}" class="${ui.khataSort === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <div id="khRows">${khataRows()}</div>
-          <button class="bx kh__new" id="khNew" type="button"><span>+ Naya khata (bol kar)</span><i><svg width="14" height="14"><use href="#i-mic"/></svg></i></button>
-        </div><div class="kh__detail">${sel ? khataDetail(sel) : '<div class="empty">Abhi koi khata nahi hai.</div>'}</div></div>`;
+          <button class="bx kh__new" id="khNew" type="button"><span>${U(U("+ Naya khata (bol kar)"))}</span><i><svg width="14" height="14"><use href="#i-mic"/></svg></i></button>
+        </div><div class="kh__detail">${sel ? khataDetail(sel) : `<div class="empty">${U(U("Abhi koi khata nahi hai."))}</div>`}</div></div>`;
       },
       mount(root) {
         $("#khQ", root).addEventListener("input", (e) => { ui.khataQ = e.target.value; $("#khRows", root).innerHTML = khataRows(); });
@@ -369,9 +420,23 @@
             button.disabled = false; const label = button.querySelector("span"); if (label) label.textContent = "Call now";
           }
         });
-        $("[data-act=upi]", root)?.addEventListener("click", async () => {
-          const c = cust(ui.khataSel), link = `upi://pay?pa=${S.store.upi}&pn=${encodeURIComponent(S.store.name)}&am=${D.balance(S, c.id)}`;
-          try { await navigator.clipboard.writeText(link); } catch (_) {}
+        $("[data-act=upi]", root)?.addEventListener("click", async (ev) => {
+          const c = cust(ui.khataSel);
+          const copy = async (text) => { try { await navigator.clipboard.writeText(text); } catch (_) {} };
+          // Signed-in shop with Razorpay set up: a real payment link for the exact balance (paid -> the khata updates itself)
+          if (!API.DEMO_MODE) {
+            const btn = ev.currentTarget; btn.disabled = true;
+            try {
+              const link = await API.paymentLink(c.id);
+              await copy(link.url);
+              return toast(link.mode === "test" ? "Razorpay link copied (test mode)" : "Razorpay link copied", `${c.short} · ${m(link.amountPaise / 100)} · ${link.url}`);
+            } catch (error) {
+              if (error.code !== "payments_disabled") return apiError(error);   // e.g. no balance due
+            } finally { btn.disabled = false; }
+          }
+          // Demo, or Razorpay not set up: a plain UPI link to the shop's UPI ID
+          const link = `upi://pay?pa=${S.store.upi}&pn=${encodeURIComponent(S.store.name)}&am=${D.balance(S, c.id)}`;
+          await copy(link);
           toast("UPI link copied", link);
         });
       },
@@ -379,7 +444,7 @@
 
     /* ---------------------------------------------------------------- STOCK */
     stock: {
-      title: () => ["[03] Stock", "Kya bacha, kya bika"],
+      title: () => ["[03] Stock", U("Kya bacha, kya bika")],
       html() {
         const rows = S.items.map((it) => ({ it, s: D.itemStats(S, it.id) }));
         const cnt = { all: rows.length, low: rows.filter((r) => r.s.low).length, fast: rows.filter((r) => r.s.tag === "fast").length, slow: rows.filter((r) => r.s.tag === "slow").length, dead: rows.filter((r) => r.s.tag === "dead").length };
@@ -391,23 +456,23 @@
         const reorder = rows.filter((r) => !r.it.daily && r.s.daysLeft <= 6 && r.s.perDay > 0).map((r) => { const need = Math.max(0, r.s.perDay * 12 - r.it.stock); const pack = r.it.pack || 1; return { ...r, qty: Math.ceil(need / pack) * pack }; });
         return `
         <div class="g g-4">
-          <div class="kpi"><span class="label">Stock ki keemat</span><span class="kpi__v"><span class="r">₹</span>${Math.round(value).toLocaleString("en-IN")}</span><span class="kpi__d">Kharid daam par</span></div>
-          <div class="kpi ${cnt.low ? "kpi--red" : ""}"><span class="label">Kam stock</span><span class="kpi__v">${cnt.low}</span><span class="kpi__d">4 din se kam bacha</span></div>
-          <div class="kpi"><span class="label">Dead stock</span><span class="kpi__v"><span class="r">₹</span>${Math.round(deadV).toLocaleString("en-IN")}</span><span class="kpi__d">${cnt.dead} item 21+ din se nahi bike</span></div>
-          <div class="kpi"><span class="label">Average margin</span><span class="kpi__v">${avgM}<span class="r">%</span></span><span class="kpi__d">Bechne vs kharid daam</span></div>
+          <div class="kpi"><span class="label">${U(U("Stock ki keemat"))}</span><span class="kpi__v"><span class="r">₹</span>${Math.round(value).toLocaleString("en-IN")}</span><span class="kpi__d">${U(U("Kharid daam par"))}</span></div>
+          <div class="kpi ${cnt.low ? "kpi--red" : ""}"><span class="label">${U(U("Kam stock"))}</span><span class="kpi__v">${cnt.low}</span><span class="kpi__d">${U(U("4 din se kam bacha"))}</span></div>
+          <div class="kpi"><span class="label">Dead stock</span><span class="kpi__v"><span class="r">₹</span>${Math.round(deadV).toLocaleString("en-IN")}</span><span class="kpi__d">${T(`${cnt.dead} item 21+ din se nahi bike`, `${cnt.dead} items unsold for 21+ days`, `${cnt.dead} వస్తువులు 21+ రోజులుగా అమ్ముడవలేదు`, `${cnt.dead} आइटम 21+ दिन से नहीं बिके`)}</span></div>
+          <div class="kpi"><span class="label">Average margin</span><span class="kpi__v">${avgM}<span class="r">%</span></span><span class="kpi__d">${U(U("Bechne vs kharid daam"))}</span></div>
         </div>
-        <div class="filters">${[["all", "Sab"], ["low", "Kam stock"], ["fast", "Fast"], ["slow", "Slow"], ["dead", "Dead"]].map(([k, l]) => `<button data-f="${k}" class="${f === k ? "on" : ""}">${l}<b>${cnt[k]}</b></button>`).join("")}</div>
+        <div class="filters">${[["all", U("Sab")], ["low", U("Kam stock")], ["fast", "Fast"], ["slow", "Slow"], ["dead", "Dead"]].map(([k, l]) => `<button data-f="${k}" class="${f === k ? "on" : ""}">${l}<b>${cnt[k]}</b></button>`).join("")}</div>
         <div class="g g-21" style="border-bottom:0">
-          <div style="border-right:1px solid var(--line)"><table class="tbl"><thead><tr><th>Item</th><th class="num">Bechna</th><th class="num">Kharid</th><th class="num">Margin</th><th class="num">Stock</th><th class="num">Roz</th><th>Kitne din</th><th>Tag</th></tr></thead><tbody>
+          <div style="border-right:1px solid var(--line)"><table class="tbl"><thead><tr><th>Item</th><th class="num">${U(U("Bechna"))}</th><th class="num">${U(U("Kharid"))}</th><th class="num">Margin</th><th class="num">Stock</th><th class="num">${U(U("Roz"))}</th><th>${U(U("Kitne din"))}</th><th>Tag</th></tr></thead><tbody>
           ${shown.map(({ it, s }) => {
             const dl = isFinite(s.daysLeft) ? s.daysLeft : null, lvl = dl !== null && dl <= 2 ? "critical" : dl !== null && dl <= 4 ? "warning" : "";
             return `<tr><td class="nm">${esc(it.name)}<small>${esc(it.aliases.slice(0, 4).join(" · "))}</small></td><td class="num">${D.money2(it.sell)}</td><td class="num">${D.money2(it.buy)}</td><td class="num">${s.marginPct}%</td><td class="num">${it.stock}</td><td class="num">${s.perDay}</td>
-              <td><div class="meter"><span class="meter__t"><i class="${lvl}" style="width:${dl === null ? 100 : Math.min(100, (dl / 20) * 100)}%"></i></span><span>${dl === null ? `${s.lastSold}d idle` : dl.toFixed(1) + " din"}</span></div></td>
+              <td><div class="meter"><span class="meter__t"><i class="${lvl}" style="width:${dl === null ? 100 : Math.min(100, (dl / 20) * 100)}%"></i></span><span>${dl === null ? `${s.lastSold}d idle` : dl.toFixed(1) + T(" din", " days", " రోజులు", " दिन")}</span></div></td>
               <td>${s.low ? `<span class="tag tag--dead">Low</span> ` : ""}<span class="tag tag--${s.tag}">${s.tag}</span></td></tr>`;
           }).join("")}
           </tbody></table></div>
-          <div class="blk"><div class="blk__k"><span class="label">Reorder list</span><span class="label">12 din ke liye</span></div>
-            <div class="rows">${reorder.length ? reorder.map((r) => `<div class="row" style="grid-template-columns:1fr auto"><span class="row__t">${esc(r.it.name)}<small>${r.s.daysLeft.toFixed(1)} din bacha · ${r.s.perDay}/din</small></span><span class="row__a">+${r.qty}<small>${m(r.qty * r.it.buy)}</small></span></div>`).join("") : `<div class="empty">Abhi kuch mangane ki zarurat nahi.</div>`}</div>
+          <div class="blk"><div class="blk__k"><span class="label">Reorder list</span><span class="label">${U(U("12 din ke liye"))}</span></div>
+            <div class="rows">${reorder.length ? reorder.map((r) => `<div class="row" style="grid-template-columns:1fr auto"><span class="row__t">${esc(r.it.name)}<small>${r.s.daysLeft.toFixed(1)} ${T("din bacha", "days left", "రోజులు మిగిలాయి", "दिन बचा")} · ${r.s.perDay}/${T("din", "day", "రోజు", "दिन")}</small></span><span class="row__a">+${r.qty}<small>${m(r.qty * r.it.buy)}</small></span></div>`).join("") : `<div class="empty">Abhi kuch mangane ki zarurat nahi.</div>`}</div>
             <p class="body" style="font-size:14px">Stock bhi bol kar badliye: <strong>“Parle-G paanch carton aaya, 48 ka carton”</strong> ya <strong>“Atta 48 ka kar do”</strong>. Bina bika stock agle mahine apne aap aage jaata hai.</p>
           </div>
         </div>`;
@@ -425,24 +490,24 @@
         return `
         ${API.DEMO_MODE ? "" : `<div class="live" id="liveCalls"></div>`}
         <div class="callbar">
-          <span class="status ${win ? "good" : "warning"}"><i></i>${win ? "Call ka samay hai (8 am – 7 pm)" : `Abhi call ka samay nahi · ${S.settings.callStart}:00–${S.settings.callEnd}:00`}</span>
+          <span class="status ${win ? "good" : "warning"}"><i></i>${win ? T("Call ka samay hai (8 am – 7 pm)", "Calling hours now (8 am – 7 pm)", "కాల్ సమయం (ఉ. 8 – సా. 7)", "कॉल का समय है (सुबह 8 – शाम 7)") : `${T("Abhi call ka samay nahi", "Outside calling hours", "ఇప్పుడు కాల్ సమయం కాదు", "अभी कॉल का समय नहीं")} · ${S.settings.callStart}:00–${S.settings.callEnd}:00`}</span>
           <div class="rules" style="margin-left:auto"><span><i></i>Always polite</span><span><i></i>Never threatening</span><span><i></i>Max ${S.settings.maxCallsPerWeek}× a week</span><span><i></i>Recorded</span></div>
           <label class="chk"><input type="checkbox" id="demoHours" ${API.DEMO_MODE ? "" : "disabled"} ${S.settings.demoAnyHour ? "checked" : ""}> Demo: allow any hour</label>
         </div>
         <div class="cl-grid">
           <div>
-            <div class="blk" style="padding-bottom:12px"><div class="blk__k"><span class="label">Baaki wale · ${list.length}</span><button class="bx bx--red" id="callAll" type="button" ${ok.length && win ? "" : "disabled style=opacity:.5"}><span>Sab ko call karo (${ok.length})</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button></div></div>
-            ${list.map((r) => `<div class="cl-row ${r.ok ? "" : "no"}"><span class="av" style="${avStyle(r.c.id)}">${initials(r.c.name)}</span><span class="row__t">${esc(r.c.name)}<small>${esc(r.c.area)} · ${esc(r.c.lang)} · ${r.od} din</small></span><span class="row__a ${r.od >= 30 ? "red" : ""}">${m(r.bal)}<small class="why">${r.ok ? `${r.wk}/${S.settings.maxCallsPerWeek} is hafte` : esc(r.why)}</small></span>${r.ok ? `<button class="bx" data-call="${r.c.id}" type="button"><span>Call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>` : `<span></span>`}</div>`).join("")}
+            <div class="blk" style="padding-bottom:12px"><div class="blk__k"><span class="label">${T("Baaki wale", "With dues", "బాకీ ఉన్నవారు", "बाकी वाले")} · ${list.length}</span><button class="bx bx--red" id="callAll" type="button" ${ok.length && win ? "" : "disabled style=opacity:.5"}><span>${T("Sab ko call karo", "Call everyone", "అందరికీ కాల్ చేయండి", "सबको कॉल करो")} (${ok.length})</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button></div></div>
+            ${list.map((r) => `<div class="cl-row ${r.ok ? "" : "no"}"><span class="av" style="${avStyle(r.c.id)}">${initials(r.c.name)}</span><span class="row__t">${esc(r.c.name)}<small>${esc(r.c.area)} · ${esc(r.c.lang)} · ${r.od} ${T("din", "days", "రోజులు", "दिन")}</small></span><span class="row__a ${r.od >= 30 ? "red" : ""}">${m(r.bal)}<small class="why">${r.ok ? `${r.wk}/${S.settings.maxCallsPerWeek} ${T("is hafte", "this week", "ఈ వారం", "इस हफ़्ते")}` : esc(r.why)}</small></span>${r.ok ? `<button class="bx" data-call="${r.c.id}" type="button"><span>Call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>` : `<span></span>`}</div>`).join("")}
           </div>
           <div class="cl-screen">
-            <div class="callwin" id="callwin"><div class="callwin__top"><span class="callwin__av" id="cwAv">AI</span><span class="callwin__who" id="cwWho">AI sahayak<small>Koi call nahi chal rahi</small></span><span class="callwin__rec"><i></i><span id="cwTimer">00:00</span></span></div><div class="callwin__body" id="cwBody"><div class="msg msg--ai"><span class="msg__who">AI sahayak</span><span class="msg__text">Bolo “Jinka mahine bhar se baaki hai, unko call karo” ya kisi naam ke saamne Call dabaiye.</span></div></div></div>
-            <div class="sim"><span class="label label--muted">Customer ka jawab (simulate):</span>${[["auto", "Auto"], ["date", "Date dega"], ["part", "Thoda abhi"], ["dispute", "Vivaad"], ["cant", "Nahi de sakta"], ["stop", "Call mat karo"], ["wrong", "Galat number"]].map(([k, l]) => `<button data-sim="${k}" class="${ui.sim === k ? "on" : ""}">${l}</button>`).join("")}</div>
-            <label class="chk"><input type="checkbox" id="callSpeak" ${ui.callSpeak ? "checked" : ""}> AI ki awaaz suniye (text-to-speech)</label>
+            <div class="callwin" id="callwin"><div class="callwin__top"><span class="callwin__av" id="cwAv">AI</span><span class="callwin__who" id="cwWho">AI sahayak<small>${U(U("Koi call nahi chal rahi"))}</small></span><span class="callwin__rec"><i></i><span id="cwTimer">00:00</span></span></div><div class="callwin__body" id="cwBody"><div class="msg msg--ai"><span class="msg__who">AI sahayak</span><span class="msg__text">Bolo “Jinka mahine bhar se baaki hai, unko call karo” ya kisi naam ke saamne Call dabaiye.</span></div></div></div>
+            <div class="sim"><span class="label label--muted">${U(U("Customer ka jawab (simulate):"))}</span>${[["auto", "Auto"], ["date", U("Date dega")], ["part", U("Thoda abhi")], ["dispute", U("Vivaad")], ["cant", U("Nahi de sakta")], ["stop", U("Call mat karo")], ["wrong", U("Galat number")]].map(([k, l]) => `<button data-sim="${k}" class="${ui.sim === k ? "on" : ""}">${l}</button>`).join("")}</div>
+            <label class="chk"><input type="checkbox" id="callSpeak" ${ui.callSpeak ? "checked" : ""}> ${T("AI ki awaaz suniye", "Hear the AI's voice", "AI స్వరం వినండి", "AI की आवाज़ सुनिए")} (text-to-speech)</label>
           </div>
         </div>
         <div class="g g-11">
           <div class="blk"><div class="blk__k"><span class="label">Call log · summaries</span><span class="label">${S.calls.length}</span></div>
-            <div class="rows">${log.length ? log.map((k) => { const c = cust(k.customerId); return `<div class="row" style="grid-template-columns:92px 1fr 30px"><span class="tag">${esc(OUT_LABEL[k.outcome] || k.outcome)}</span><span class="row__t" style="text-transform:none;font-weight:500;letter-spacing:0">${esc(k.summary)}<small>${esc(c ? c.name : "")} · ${fmtDay(k.ts)} ${fmtTime(k.ts)}</small></span><button class="play" data-say="${esc(k.summary)}"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`; }).join("") : `<div class="empty">Abhi koi call nahi hui.</div>`}</div></div>
+            <div class="rows">${log.length ? log.map((k) => { const c = cust(k.customerId); return `<div class="row" style="grid-template-columns:92px 1fr 30px"><span class="tag">${esc(OUT_LABEL[k.outcome] || k.outcome)}</span><span class="row__t" style="text-transform:none;font-weight:500;letter-spacing:0">${esc(k.summary)}<small>${esc(c ? c.name : "")} · ${fmtDay(k.ts)} ${fmtTime(k.ts)}</small></span><button class="play" data-say="${esc(k.summary)}"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`; }).join("") : `<div class="empty">${U(U("Abhi koi call nahi hui."))}</div>`}</div></div>
           <div class="blk outbox"><div class="blk__k"><span class="label">WhatsApp outbox · simulated</span><span class="label">${S.outbox.length}</span></div>
             <div class="rows">${outbox.length ? outbox.map((o) => { const c = cust(o.to); return `<div class="row"><span class="wa-ic"><svg width="14" height="14"><use href="#i-wa"/></svg></span><span class="row__t" style="text-transform:none;font-weight:500;letter-spacing:0">${esc(o.text)}<small>${esc(c ? c.name : "")} · ${esc(o.kind)} · ${fmtTime(o.ts)}</small></span><span class="label label--muted">✓✓</span></div>`; }).join("") : `<div class="empty">Receipts aur reminders yahan dikhenge.</div>`}</div></div>
         </div>`;
@@ -461,12 +526,12 @@
 
     /* ------------------------------------------------------------- PASSPORT */
     passport: {
-      title: () => ["[05] Lending Passport", "Aapki dukaan ka report card"],
+      title: () => ["[05] Lending Passport", U("Aapki dukaan ka report card")],
       html() {
         const P = D.passport(S);
         const off = 289 * (1 - P.score / 100);
         const spark = P.series.map((r, i) => `${i ? "L" : "M"}${((i / (P.series.length - 1)) * 200).toFixed(1)},${(32 - ((r.sales - 5000) / 5500) * 30).toFixed(1)}`).join(" ");
-        const SUBS = [["consistency", "Bikri ki niyamitata", 20], ["records", "Roz ka hisaab", 20], ["recovery", "Udhaar wapsi", 25], ["margin", "Margin", 10], ["stock", "Stock ki sehat", 10], ["risk", "Late payers ka risk", 15]];
+        const SUBS = [["consistency", U("Bikri ki niyamitata"), 20], ["records", U("Roz ka hisaab"), 20], ["recovery", U("Udhaar wapsi"), 25], ["margin", "Margin", 10], ["stock", U("Stock ki sehat"), 10], ["risk", U("Late payers ka risk"), 15]];
         return `
         <div class="pp-grid">
           <div class="pp-stage2" id="ppStage">
@@ -475,34 +540,34 @@
                 <svg class="passport__emblem" viewBox="0 0 80 80" aria-hidden="true"><rect x="4" y="4" width="72" height="72" fill="none" stroke="#ecc97c" stroke-width="1.5"/><rect x="11" y="11" width="58" height="58" fill="none" stroke="#ecc97c" stroke-width=".8" stroke-dasharray="2 3"/><g fill="#ecc97c"><rect x="24" y="34" width="4" height="12"/><rect x="31" y="28" width="4" height="24"/><rect x="38" y="22" width="4" height="36"/><rect x="45" y="30" width="4" height="20"/><rect x="52" y="36" width="4" height="8"/></g></svg>
                 <div><h4>Lending<br>Passport</h4><span class="deva">उधार पासपोर्ट</span></div><span class="label">KathAI · Verified</span></div>
               <div class="passport__page">
-                <div class="pp-head"><div><b>${esc(S.store.name)}</b><small>${esc(S.store.area)} · ${P.daysRecorded} din ka record</small></div><small>${new Date().toLocaleDateString("en-IN")}</small></div>
+                <div class="pp-head"><div><b>${esc(S.store.name)}</b><small>${esc(S.store.area)} · ${P.daysRecorded} ${T("din ka record", "days of records", "రోజుల రికార్డు", "दिन का रिकॉर्ड")}</small></div><small>${new Date().toLocaleDateString("en-IN")}</small></div>
                 <div class="score"><svg viewBox="0 0 112 112" width="112" height="112"><defs><linearGradient id="sg2" x1="0" x2="1"><stop offset="0" stop-color="#e3a21a"/><stop offset="1" stop-color="#2f6b3f"/></linearGradient></defs><circle cx="56" cy="56" r="46" fill="none" stroke="#ddd8cb" stroke-width="9"/><circle cx="56" cy="56" r="46" fill="none" stroke="url(#sg2)" stroke-width="9" stroke-dasharray="289" stroke-dashoffset="${off}"/></svg><div class="score__val"><div><b>${P.score}</b><small>Readiness</small></div></div></div>
                 <svg class="pp-spark" viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${spark}" fill="none" stroke="#e03c1f" stroke-width="1.6"/></svg>
                 <div class="pp-metrics"><div class="pp-metric"><small>Avg daily sales</small><b>${m(P.avg)}</b></div><div class="pp-metric"><small>Udhaar recovered</small><b>${Math.round(P.recovery * 100)}%</b></div><div class="pp-metric"><small>Voice-proof entries</small><b>${P.voiceProof}</b></div><div class="pp-metric"><small>Stock turnover</small><b>${P.turnover.toFixed(1)}×/mo</b></div></div>
                 ${P.score >= 70 ? `<div class="pp-stamp">Loan<br>ready<br>★</div>` : ""}
               </div>
             </div>
-            <div class="no-print" style="display:flex;gap:8px"><button class="bx bx--red" id="ppPrint" type="button"><span>Bank ke saath share karo</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button><button class="bx" id="ppJson" type="button"><span>Download data</span><i>↓</i></button></div>
+            <div class="no-print" style="display:flex;gap:8px"><button class="bx bx--red" id="ppPrint" type="button"><span>${U(U("Bank ke saath share karo"))}</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button><button class="bx" id="ppJson" type="button"><span>Download data</span><i>↓</i></button></div>
           </div>
           <div>
-            <div class="blk" style="padding-bottom:8px"><div class="blk__k"><span class="label">Score ka hisaab · code se, AI se nahi</span><span class="label">${P.score} / 100</span></div></div>
+            <div class="blk" style="padding-bottom:8px"><div class="blk__k"><span class="label">${U(U("Score ka hisaab · code se, AI se nahi"))}</span><span class="label">${P.score} / 100</span></div></div>
             ${SUBS.map(([k, l, w]) => `<div class="sub"><span class="label">${l}</span><span class="meter__t"><i class="${P.scores[k] < 50 ? "critical" : P.scores[k] < 70 ? "warning" : ""}" style="width:${P.scores[k]}%"></i></span><b>${P.scores[k]}</b><small>×${w}%</small></div>`).join("")}
             <div class="facts">
-              <div class="fact"><span class="label label--muted">40 din ki bikri</span><b>${m(P.total)}</b></div>
+              <div class="fact"><span class="label label--muted">${U(U("40 din ki bikri"))}</span><b>${m(P.total)}</b></div>
               <div class="fact"><span class="label label--muted">Gross margin</span><b>${(P.margin * 100).toFixed(1)}%</b></div>
-              <div class="fact"><span class="label label--muted">Stock ki keemat</span><b>${m(P.stockValue)}</b></div>
+              <div class="fact"><span class="label label--muted">${U(U("Stock ki keemat"))}</span><b>${m(P.stockValue)}</b></div>
               <div class="fact"><span class="label label--muted">Dead stock</span><b>${m(P.deadValue)}</b></div>
-              <div class="fact"><span class="label label--muted">Kul entries</span><b>${P.entries.toLocaleString("en-IN")}</b></div>
+              <div class="fact"><span class="label label--muted">${U(U("Kul entries"))}</span><b>${P.entries.toLocaleString("en-IN")}</b></div>
               <div class="fact"><span class="label label--muted">Late payers</span><b>${P.late}</b></div>
             </div>
-            <div class="blk"><div class="blk__k"><span class="label">Roz ki bikri · 40 din</span></div><div class="chart" id="ppChart" style="height:180px"></div>
-              <p class="body" style="font-size:14px">Yeh card sirf tab bank tak jaata hai jab aap share karein. Customer ke phone number kabhi nahi dikhte.</p></div>
+            <div class="blk"><div class="blk__k"><span class="label">${U(U("Roz ki bikri · 40 din"))}</span></div><div class="chart" id="ppChart" style="height:180px"></div>
+              <p class="body" style="font-size:14px">${U(U("Yeh card sirf tab bank tak jaata hai jab aap share karein. Customer ke phone number kabhi nahi dikhte."))}</p></div>
           </div>
         </div>`;
       },
       mount(root) {
         cleanup.push(columnChart($("#ppChart", root), D.daySeries(S, 40), { height: 180 }));
-        $("#ppPrint", root).addEventListener("click", () => { toast("Share · simulated", "Print/PDF view khul raha hai — yahi bank ko jayega."); setTimeout(() => window.print(), 400); });
+        $("#ppPrint", root).addEventListener("click", () => { toast("Share · simulated", U("Print/PDF view khul raha hai — yahi bank ko jayega.")); setTimeout(() => window.print(), 400); });
         $("#ppJson", root).addEventListener("click", () => {
           const P = D.passport(S);
           const blob = new Blob([JSON.stringify({ store: S.store, generated: new Date().toISOString(), score: P.score, scores: P.scores, avgDailySales: Math.round(P.avg), recovery: P.recovery, margin: P.margin, turnover: P.turnover, daysRecorded: P.daysRecorded, voiceProofEntries: P.voiceProof }, null, 2)], { type: "application/json" });
@@ -516,31 +581,31 @@
 
     /* ------------------------------------------------------------- SETTINGS */
     settings: {
-      title: () => ["[06] Settings", "Dukaan aur awaaz"],
+      title: () => ["[06] Settings", U("Dukaan aur awaaz")],
       html() {
         const st = S.settings, sp = VO.supported;
         const voices = sp.tts ? speechSynthesis.getVoices().filter((v) => /IN/.test(v.lang)).length : 0;
         return `
-        <div class="set"><div class="set__h"><span class="label">[A]</span><h3 class="h-sm">Dukaan</h3><p class="body" style="font-size:14px">Receipts aur Lending Passport par yahi naam dikhega.</p></div><div class="set__b">
-          ${field("Dukaan ka naam", `<input type="text" data-store="name" value="${esc(S.store.name)}">`)}
-          ${field("Malik ka naam", `<input type="text" data-store="owner" value="${esc(S.store.owner)}">`)}
-          ${field("Gali / area", `<input type="text" data-store="area" value="${esc(S.store.area)}">`)}
-          ${field("UPI ID", `<input type="text" data-store="upi" value="${esc(S.store.upi)}">`, "UPI links isi ID se bante hain (simulated).")}
+        <div class="set"><div class="set__h"><span class="label">[A]</span><h3 class="h-sm">${U(U("Dukaan"))}</h3><p class="body" style="font-size:14px">${U(U("Receipts aur Lending Passport par yahi naam dikhega."))}</p></div><div class="set__b">
+          ${field(U("Dukaan ka naam"), `<input type="text" data-store="name" value="${esc(S.store.name)}">`)}
+          ${field(U("Malik ka naam"), `<input type="text" data-store="owner" value="${esc(S.store.owner)}">`)}
+          ${field(U("Gali / area"), `<input type="text" data-store="area" value="${esc(S.store.area)}">`)}
+          ${field("UPI ID", `<input type="text" data-store="upi" value="${esc(S.store.upi)}">`, U("UPI links isi ID se bante hain (simulated)."))}
         </div></div>
-        <div class="set"><div class="set__h"><span class="label">[B]</span><h3 class="h-sm">Awaaz</h3><p class="body" style="font-size:14px">Bolne aur sunne ki settings.</p></div><div class="set__b">
-          ${field("Bolne ki bhasha", `<select data-voice>${[["hinglish", "Hinglish"], ["hindi", "Hindi · हिंदी"], ["english", "English"], ["telugu", "Telugu · తెలుగు"]].map(([v, l]) => `<option value="${v}" ${voiceOf(st) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`, "Sabhi mein same item naam samjhe jaate hain. English ya Telugu chunne par KathAI usi bhasha mein jawab deta hai.")}
-          ${field("Jawab bol kar sunao", `<label class="chk"><input type="checkbox" data-set="tts" ${st.tts ? "checked" : ""}> Text-to-speech on</label>`)}
-          ${field("Bolne ki speed", `<input type="range" min="0.7" max="1.3" step="0.05" data-set="rate" value="${st.rate}">`)}
-          ${field("Chup rehne par ruk jao", `<input type="number" min="2" max="6" step="0.5" data-set="silenceMs" data-scale="1000" value="${st.silenceMs / 1000}"> sec`, "Spec: 3 second.")}
-          ${field("Save hone par chime", `<label class="chk"><input type="checkbox" data-set="sound" ${st.sound ? "checked" : ""}> Chime on</label>`)}
+        <div class="set"><div class="set__h"><span class="label">[B]</span><h3 class="h-sm">${U(U("Awaaz"))}</h3><p class="body" style="font-size:14px">${U(U("Bolne aur sunne ki settings."))}</p></div><div class="set__b">
+          ${field(U("Bolne ki bhasha"), `<select data-voice>${[["hinglish", "Hinglish"], ["hindi", "Hindi · हिंदी"], ["english", "English"], ["telugu", "Telugu · తెలుగు"]].map(([v, l]) => `<option value="${v}" ${voiceOf(st) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`, U("Sabhi mein same item naam samjhe jaate hain. English ya Telugu chunne par KathAI usi bhasha mein jawab deta hai."))}
+          ${field(U("Jawab bol kar sunao"), `<label class="chk"><input type="checkbox" data-set="tts" ${st.tts ? "checked" : ""}> Text-to-speech on</label>`)}
+          ${field(U("Bolne ki speed"), `<input type="range" min="0.7" max="1.3" step="0.05" data-set="rate" value="${st.rate}">`)}
+          ${field(U("Chup rehne par ruk jao"), `<input type="number" min="2" max="6" step="0.5" data-set="silenceMs" data-scale="1000" value="${st.silenceMs / 1000}"> sec`, "Spec: 3 second.")}
+          ${field(U("Save hone par chime"), `<label class="chk"><input type="checkbox" data-set="sound" ${st.sound ? "checked" : ""}> Chime on</label>`)}
           ${field("Browser support", `<span class="pill ${sp.stt ? "ok" : "no"}">Speech-to-text ${sp.stt ? "✓" : "✗"}</span> <span class="pill ${sp.tts ? "ok" : "no"}">TTS ${sp.tts ? "✓" : "✗"} · ${voices} Indian voices</span> <span class="pill ${sp.rec ? "ok" : "no"}">Voice clips ${sp.rec ? "✓" : "✗"}</span>`)}
         </div></div>
-        <div class="set"><div class="set__h"><span class="label">[C]</span><h3 class="h-sm">AI calls</h3><p class="body" style="font-size:14px">Hamesha vinamra, kabhi dhamki nahi.</p></div><div class="set__b">
-          ${field("Call ka samay", `<input type="number" min="6" max="12" data-set="callStart" value="${st.callStart}"> se <input type="number" min="15" max="21" data-set="callEnd" value="${st.callEnd}"> baje tak`)}
-          ${field("Har customer ko max", `<input type="number" min="1" max="3" data-set="maxCallsPerWeek" value="${st.maxCallsPerWeek}"> call / hafta`)}
+        <div class="set"><div class="set__h"><span class="label">[C]</span><h3 class="h-sm">AI calls</h3><p class="body" style="font-size:14px">${U(U("Hamesha vinamra, kabhi dhamki nahi."))}</p></div><div class="set__b">
+          ${field(U("Call ka samay"), `<input type="number" min="6" max="12" data-set="callStart" value="${st.callStart}"> se <input type="number" min="15" max="21" data-set="callEnd" value="${st.callEnd}"> baje tak`)}
+          ${field(U("Har customer ko max"), `<input type="number" min="1" max="3" data-set="maxCallsPerWeek" value="${st.maxCallsPerWeek}"> call / hafta`)}
           ${API.DEMO_MODE ? field("Demo mode", `<label class="chk"><input type="checkbox" data-set="demoAnyHour" ${st.demoAnyHour ? "checked" : ""}> Kisi bhi samay call allow (sirf demo)</label>`) : ""}
         </div></div>
-        <div class="set"><div class="set__h"><span class="label">[D]</span><h3 class="h-sm">Integrations</h3><p class="body" style="font-size:14px">Abhi simulated. Asli APIs baad mein plug hongi.</p></div><div class="set__b">
+        <div class="set"><div class="set__h"><span class="label">[D]</span><h3 class="h-sm">Integrations</h3><p class="body" style="font-size:14px">${U(U("Abhi simulated. Asli APIs baad mein plug hongi."))}</p></div><div class="set__b">
           ${field("Speech to text", API.DEMO_MODE ? `<span class="pill ok">Browser speech</span>` : `<span class="pill ok">Browser live transcript · Sarvam final</span>`)}
           ${field("Understanding", API.DEMO_MODE ? `<span class="pill ok">Rule-based JSON parser</span>` : `<span class="pill ok">Rules first · Nemotron fallback</span>`)}
           ${field("Database", API.DEMO_MODE ? `<span class="pill ok">Browser storage + IndexedDB clips</span>` : `<span class="pill ok">Supabase · private recordings</span>`)}
@@ -548,7 +613,7 @@
         </div></div>
         <div class="set"><div class="set__h"><span class="label">[E]</span><h3 class="h-sm">Data</h3></div><div class="set__b">
           ${field("Export", `<button class="bx" id="exp" type="button"><span>Download JSON</span><i>↓</i></button>`)}
-          ${API.DEMO_MODE ? field("Demo data reset", `<button class="bx ${ui.resetArm ? "bx--red" : ""}" id="rst" type="button"><span>${ui.resetArm ? "Pakka? Dobara dabaiye" : "Reset to seed data"}</span><i>↺</i></button>`, "20 items, 8 customers, 40 din ka data wapas aa jayega.") : ""}
+          ${API.DEMO_MODE ? field("Demo data reset", `<button class="bx ${ui.resetArm ? "bx--red" : ""}" id="rst" type="button"><span>${ui.resetArm ? U("Pakka? Dobara dabaiye") : "Reset to seed data"}</span><i>↺</i></button>`, U("20 items, 8 customers, 40 din ka data wapas aa jayega.")) : ""}
           ${API.DEMO_MODE ? field("Voice clips", `<button class="bx" id="clr" type="button"><span>Clear recorded clips</span><i>×</i></button>`) : ""}
           ${API.available && !API.DEMO_MODE ? field("Delete shop data", `<form id="shopDelete"><input name="confirm" aria-label="Type DELETE to confirm" placeholder="Type DELETE" pattern="DELETE" required><button class="bx bx--red" type="submit"><span>Delete shop and recordings</span><i>×</i></button></form>`, "Permanently deletes this shop’s ledger, customer details and recordings.") : ""}
         </div></div>`;
@@ -564,8 +629,9 @@
         $$("[data-voice]", root).forEach((i) => i.addEventListener("change", async () => {
           const next = { ...(VOICE_SETTINGS[i.value] || VOICE_SETTINGS.hinglish) };
           if (!API.DEMO_MODE) {
-            try { await API.patchShop({ settings: next }); await syncAfterSave(); } catch (error) { apiError(error); render(); }
-          } else { Object.assign(S.settings, next); store.save(); sideInfo(); }
+            try { await API.patchShop({ settings: next }); await syncAfterSave(); } catch (error) { apiError(error); }
+          } else { Object.assign(S.settings, next); store.save(); }
+          sideInfo(); render();   // redraw so this page switches language at once
         }));
         $$("[data-set]", root).forEach((i) => i.addEventListener("change", async () => {
           const k = i.dataset.set;
@@ -600,29 +666,29 @@
     let cs = S.customers.map((c) => ({ c, bal: D.balance(S, c.id), od: D.overdueDays(S, c.id) }));
     if (q) cs = cs.filter((x) => (x.c.name + " " + x.c.area).toLowerCase().includes(q));
     cs.sort((a, b) => ui.khataSort === "name" ? a.c.name.localeCompare(b.c.name) : ui.khataSort === "od" ? b.od - a.od : b.bal - a.bal);
-    return cs.map(({ c, bal, od }) => `<a class="kh__row ${c.id === ui.khataSel ? "on" : ""}" href="#khata/${c.id}"><span class="av" style="${avStyle(c.id)}">${initials(c.name)}</span><span class="row__t">${esc(c.name)}<small>${esc(c.area)} · ${esc(c.lang)}${c.consent.call ? "" : " · WhatsApp only"}</small></span><span class="row__a ${bal > 0 && od >= 30 ? "red" : bal <= 0 ? "green" : ""}">${m(bal)}<small>${bal > 0 ? od + " din" : "clear"}</small></span></a>`).join("") || `<div class="empty" style="margin:16px">Koi nahi mila.</div>`;
+    return cs.map(({ c, bal, od }) => `<a class="kh__row ${c.id === ui.khataSel ? "on" : ""}" href="#khata/${c.id}"><span class="av" style="${avStyle(c.id)}">${initials(c.name)}</span><span class="row__t">${esc(c.name)}<small>${esc(c.area)} · ${esc(c.lang)}${c.consent.call ? "" : " · WhatsApp only"}</small></span><span class="row__a ${bal > 0 && od >= 30 ? "red" : bal <= 0 ? "green" : ""}">${m(bal)}<small>${bal > 0 ? od + " din" : "clear"}</small></span></a>`).join("") || `<div class="empty" style="margin:16px">${U(U("Koi nahi mila."))}</div>`;
   }
   function khataDetail(c) {
     const bal = D.balance(S, c.id), od = D.overdueDays(S, c.id), dots = D.payDots(S, c.id);
-    const es = D.custEntries(S, c.id).concat(S.ledger.filter((e) => e.customerId === c.id && e.type === "customer")).sort((a, b) => a.ts - b.ts);
+    const es = D.custEntries(S, c.id, true).concat(S.ledger.filter((e) => e.customerId === c.id && e.type === "customer")).sort((a, b) => a.ts - b.ts);
     let run = 0;
-    const withRun = es.map((e) => { if (e.type !== "customer") run += e.type === "payment" ? -e.amount : e.amount; return { e, run }; }).reverse();
+    const withRun = es.map((e) => { if (e.type !== "customer" && !e.voided) run += e.type === "payment" ? -e.amount : e.amount; return { e, run }; }).reverse();
     let lastDay = "";
     const tl = withRun.slice(0, 60).map(({ e, run }) => {
       const d = describe(e), day = fmtDay(e.ts);
       const head = day !== lastDay ? `<div class="tl__day">${day}</div>` : "";
       lastDay = day;
-      return `${head}<div class="tl__e"><time>${fmtTime(e.ts)}</time><span class="tag ${e.type === "payment" ? "tag--fast" : ""}">${esc(d.tag)}</span><span class="txt">${d.txt}${e.clipId ? `<span class="vtag">Voice ✓</span>` : ""}</span><span class="row__a ${e.type === "payment" ? "green" : "red"}">${d.amt != null ? (d.sign || "") + m(d.amt) : ""}</span><span class="run">Baaki ${m(run)}</span><button class="play" data-play="${e.id}" aria-label="Replay voice"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`;
+      return `${head}<div class="tl__e${e.voided ? " is-void" : ""}"><time>${fmtTime(e.ts)}</time><span class="tag ${e.type === "payment" ? "tag--fast" : ""}">${esc(d.tag)}</span><span class="txt">${d.txt}${e.clipId ? `<span class="vtag">Voice ✓</span>` : ""}</span><span class="row__a ${e.type === "payment" ? "green" : "red"}">${d.amt != null ? (d.sign || "") + m(d.amt) : ""}</span><span class="run">${U(U("Baaki"))} ${m(run)}</span>${undoBtn(e)}<button class="play" data-play="${e.id}" aria-label="Replay voice"><svg width="10" height="10"><use href="#i-play"/></svg></button></div>`;
     }).join("");
     return `
       <div class="kh__head">
         <div><span class="label label--muted">Khata · ${esc(c.id)}</span><h2 class="h-lg" style="margin-top:8px">${esc(c.name)}</h2>
-          <div class="kh__meta"><span class="label">${esc(c.area)}</span><span class="label">+91 ${esc(c.phone.replace(/(\d{5})(\d{5})/, "$1 $2"))}</span><span class="label">${esc(c.lang)}</span>${c.flags.includes("wrong") ? `<span class="tag tag--dead">Galat number</span>` : ""}${c.flags.includes("dispute") ? `<span class="tag tag--slow">Vivaad</span>` : ""}</div></div>
-        <div class="kh__bal"><span class="label label--muted">Baaki</span><b class="${bal > 0 && od >= 30 ? "red" : ""}">${m(bal)}</b>${bal > 0 ? `<span class="status ${od >= 45 ? "critical" : od >= 30 ? "warning" : "good"}"><i></i>${od} din se</span>` : `<span class="status good"><i></i>Clear</span>`}</div>
+          <div class="kh__meta"><span class="label">${esc(c.area)}</span><span class="label">+91 ${esc(c.phone.replace(/(\d{5})(\d{5})/, "$1 $2"))}</span><span class="label">${esc(c.lang)}</span>${c.flags.includes("wrong") ? `<span class="tag tag--dead">${U(U("Galat number"))}</span>` : ""}${c.flags.includes("dispute") ? `<span class="tag tag--slow">${U(U("Vivaad"))}</span>` : ""}</div></div>
+        <div class="kh__bal"><span class="label label--muted">${U(U("Baaki"))}</span><b class="${bal > 0 && od >= 30 ? "red" : ""}">${m(bal)}</b>${bal > 0 ? `<span class="status ${od >= 45 ? "critical" : od >= 30 ? "warning" : "good"}"><i></i>${T(`${od} din se`, `${od} days`, `${od} రోజులుగా`, `${od} दिन से`)}</span>` : `<span class="status good"><i></i>Clear</span>`}</div>
       </div>
       <div class="kh__actions">
-        <button class="toggle ${c.consent.call ? "on" : ""}" data-consent="call" type="button"><i></i>AI call ki permission</button>
-        <button class="toggle ${c.consent.whatsapp ? "on" : ""}" data-consent="whatsapp" type="button"><i></i>WhatsApp ki permission</button>
+        <button class="toggle ${c.consent.call ? "on" : ""}" data-consent="call" type="button"><i></i>${U(U("AI call ki permission"))}</button>
+        <button class="toggle ${c.consent.whatsapp ? "on" : ""}" data-consent="whatsapp" type="button"><i></i>${U(U("WhatsApp ki permission"))}</button>
         <span class="label label--muted" style="margin-left:8px">Payment history</span><span class="dots">${dots.map((d) => `<i class="${d}"></i>`).join("")}</span>
         <span style="margin-left:auto;display:flex;gap:6px">
           <button class="bx" data-act="wa" type="button"><span>WhatsApp reminder</span><i><svg width="14" height="14"><use href="#i-wa"/></svg></i></button>
@@ -631,7 +697,7 @@
           <a class="bx bx--red" href="#calls/${c.id}"><span>AI call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a>
         </span>
       </div>
-      <div class="tl">${tl || `<div class="empty" style="margin-top:20px">Abhi koi entry nahi.</div>`}</div>`;
+      <div class="tl">${tl || `<div class="empty" style="margin-top:20px">${U(U("Abhi koi entry nahi."))}</div>`}</div>`;
   }
 
   /* ========================================================================
@@ -778,7 +844,7 @@
     VC.listening = true;
     micBtn.classList.add("is-live");
     setState(offline ? "Offline · recording" : label);
-    hintEl.textContent = offline ? "Recording… (offline)" : "Bol rahe hain… chup hone par ruk jayega";
+    hintEl.textContent = offline ? "Recording… (offline)" : U("Bol rahe hain… chup hone par ruk jayega");
     const heard = add(`<div class="vs-heard"><span class="interim">…</span><span class="caret"></span></div>`);
     try {
       let res = await VO.listen({
@@ -799,7 +865,7 @@
         return { ...res, offline: !navigator.onLine, node: heard };
       }
       heard.remove();
-      if (e.code === "mic" || e.code === "not-allowed" || e.code === "service-not-allowed") { toast("Mic band hai", "Browser mein microphone allow kijiye, ya neeche likh kar entry kijiye.", "warn"); $("#typeForm").classList.add("flash"); return { text: "", blocked: true }; }
+      if (e.code === "mic" || e.code === "not-allowed" || e.code === "service-not-allowed") { toast(U("Mic band hai"), U("Browser mein microphone allow kijiye, ya neeche likh kar entry kijiye."), "warn"); $("#typeForm").classList.add("flash"); return { text: "", blocked: true }; }
       if (e.code === "network") return { text: "", clip: e.clip, offline: true, noStt: true };
       return { text: "", error: e.code };
     } finally {
@@ -812,7 +878,7 @@
   /** Ask a question: buttons, voice answer, or typed answer — whichever comes first. */
   function ask(run, q, opts, { k = "Sawaal", warn = false, interpret, note } = {}) {
     q = L(q);
-    k = (TE() ? TE_LABELS[k] || EN_LABELS[k] : EN() && EN_LABELS[k]) || k;
+    k = (HI() ? HI_LABELS[k] : TE() ? TE_LABELS[k] || EN_LABELS[k] : EN() && EN_LABELS[k]) || k;
     return new Promise(async (resolve, reject) => {
       const box = add(`<div class="vs-ask ${warn ? "warn" : ""}"><span class="label">${esc(k)}</span><q>${esc(q)}</q>${note ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:13.5px;opacity:.8">${esc(note)}</span>` : ""}<div class="vs-opts">${opts.map((o, i) => `<button type="button" data-i="${i}" class="${o.cls || ""}">${esc(button(o.label))}</button>`).join("")}</div></div>`);
       setState(k);
@@ -836,7 +902,7 @@
             guard(run);
           } else break;
         }
-        if (!done) { setState(T("Button dabaiye ya likhiye", "Tap a button or type", "బటన్ నొక్కండి లేదా టైప్ చేయండి")); hintEl.textContent = T("Button dabaiye, ya mic dabaa ke jawab dijiye", "Tap a button, or hold the mic and answer", "బటన్ నొక్కండి, లేదా మైక్ నొక్కి జవాబు చెప్పండి"); }
+        if (!done) { setState(T("Button dabaiye ya likhiye", "Tap a button or type", "బటన్ నొక్కండి లేదా టైప్ చేయండి", "बटन दबाइए या लिखिए")); hintEl.textContent = T("Button dabaiye, ya mic dabaa ke jawab dijiye", "Tap a button, or hold the mic and answer", "బటన్ నొక్కండి, లేదా మైక్ నొక్కి జవాబు చెప్పండి", "बटन दबाइए, या माइक दबाकर जवाब दीजिए"); }
       } catch (e) { if (!done) { done = true; reject(e); } }
     });
   }
@@ -853,7 +919,7 @@
     try {
       VO.hush();
       if (!VO.supported.stt && (API.DEMO_MODE || !VO.supported.rec) && navigator.onLine) {
-        add(`<div class="vs-ask"><span class="label">Typing mode</span><q>Is browser mein voice nahi chalti. Neeche likh kar entry kijiye (Chrome ya Edge mein voice chalegi).</q></div>`);
+        add(`<div class="vs-ask"><span class="label">Typing mode</span><q>${U(U("Is browser mein voice nahi chalti. Neeche likh kar entry kijiye (Chrome ya Edge mein voice chalegi)."))}</q></div>`);
         $("#typeForm").classList.add("flash"); $("#typeInput").focus();
         VC.busy = false; micBtn.classList.remove("is-busy"); return;
       }
@@ -889,7 +955,7 @@
     if (VC.finish && VC.interpret) { // answering a pending question by typing
       const v = VC.interpret(text);
       if (v) { add(`<div class="vs-heard">${esc(text)}</div>`); VC.finish({ ...v, via: "typed", text }); }
-      else toast("Samajh nahi aaya", "Haan / Nahi ya option ka naam likhiye.", "warn");
+      else toast(U("Samajh nahi aaya"), U("Haan / Nahi ya option ka naam likhiye."), "warn");
       return;
     }
     if (VC.busy) cancelAll();
@@ -912,7 +978,7 @@
         await VO.clips.put(id, src.clip);
         S.queue.push({ id: D.uid("q"), ts: Date.now(), clipId: id, secs: src.secs });
         saveQueue();
-        add(`<div class="vs-done grey"><span class="chk2">⏳</span><span>${L("Baad mein process hoga.")}<small>${T("Internet aate hi Home par dikhega. Voice clip safe hai.", "It will show on Home once you're online. The voice clip is safe.", "ఇంటర్నెట్ రాగానే హోమ్‌లో కనిపిస్తుంది. వాయిస్ క్లిప్ సురక్షితంగా ఉంది.")}</small></span></div>`);
+        add(`<div class="vs-done grey"><span class="chk2">⏳</span><span>${L("Baad mein process hoga.")}<small>${T("Internet aate hi Home par dikhega. Voice clip safe hai.", "It will show on Home once you're online. The voice clip is safe.", "ఇంటర్నెట్ రాగానే హోమ్‌లో కనిపిస్తుంది. వాయిస్ క్లిప్ సురక్షితంగా ఉంది.", "इंटरनेट आते ही होम पर दिखेगा। वॉइस क्लिप सुरक्षित है।")}</small></span></div>`);
         await say("Baad mein process hoga.");
         finishRun(run, 1800); return;
       }
@@ -936,18 +1002,30 @@
     VC.failures = 0;
 
     switch (r.intent) {
+      case "undo": {
+        const last = [...S.ledger].reverse().find((e) => !e.voided && e.type !== "customer");
+        if (!last) return cancelAll(T("Hatane ke liye koi entry nahi hai.", "There's no entry to remove.", "తీసేయడానికి ఎంట్రీ లేదు.", "हटाने के लिए कोई एंट्री नहीं है।"));
+        const d = describe(last), lc = last.customerId ? cust(last.customerId) : null;
+        const what = `${lc ? lc.short + ", " : ""}${d.tag}${d.amt != null ? " " + m(d.amt) : ""}`;
+        const a = await ask(run, T(`Pichli entry: ${what}. Hata doon?`, `Last entry: ${what}. Remove it?`, `చివరి ఎంట్రీ: ${what}. తీసేయమంటారా?`, `पिछली एंट्री: ${what}। हटा दूँ?`), yesNo, { k: T("Galat entry", "Wrong entry", "తప్పు ఎంట్రీ", "गलत एंट्री"), interpret: yn });
+        if (a.value !== "yes") return cancelAll("Theek hai.");
+        const msg = await removeEntryById(last.id);
+        add(`<div class="vs-done grey"><span class="chk2">↶</span><span>${esc(msg || "")}</span></div>`);
+        await say(msg || "");
+        return finishRun(run, 2200);
+      }
       case "cancel": return cancelAll("Theek hai, ruk gaye.");
       case "plan": case "summary": return spokenIn(run, r.intent);
       case "balance": {
         const c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai.");
         const bal = D.balance(S, c.id), od = D.overdueDays(S, c.id);
-        const msg = bal > 0 ? T(`${c.short} ke ${m(bal)} baaki hain${od ? `, ${od} din se` : ""}.`, `${c.short} owes ${m(bal)}${od ? `, for ${od} days` : ""}.`, `${c.short} ${m(bal)} బాకీ ఉన్నారు${od ? `, ${od} రోజులుగా` : ""}.`) : T(`${c.short} ka khata clear hai.`, `${c.short}'s account is clear.`, `${c.short} ఖాతా క్లియర్‌గా ఉంది.`);
+        const msg = bal > 0 ? T(`${c.short} ke ${m(bal)} baaki hain${od ? `, ${od} din se` : ""}.`, `${c.short} owes ${m(bal)}${od ? `, for ${od} days` : ""}.`, `${c.short} ${m(bal)} బాకీ ఉన్నారు${od ? `, ${od} రోజులుగా` : ""}.`, `${c.short} के ${m(bal)} बाकी हैं${od ? `, ${od} दिन से` : ""}।`) : T(`${c.short} ka khata clear hai.`, `${c.short}'s account is clear.`, `${c.short} ఖాతా క్లియర్‌గా ఉంది.`, `${c.short} का खाता साफ़ है।`);
         add(`<div class="vs-done grey"><span class="chk2">₹</span><span>${esc(msg)}</span></div>`);
         await say(msg); location.hash = "#khata/" + c.id; return finishRun(run, 2200);
       }
       case "stock_query": {
         const it = item(r.items[0].id), s = D.itemStats(S, it.id);
-        const msg = T(`${shortItem(it)} ${it.stock} bacha hai${isFinite(s.daysLeft) ? `, lagbhag ${Math.max(0, Math.floor(s.daysLeft))} din ka` : ""}.`, `${it.stock} ${shortItem(it)} left${isFinite(s.daysLeft) ? `, about ${Math.max(0, Math.floor(s.daysLeft))} days' worth` : ""}.`, `${shortItem(it)} ${it.stock} మిగిలి ఉంది${isFinite(s.daysLeft) ? `, సుమారు ${Math.max(0, Math.floor(s.daysLeft))} రోజులకు సరిపోతుంది` : ""}.`);
+        const msg = T(`${shortItem(it)} ${it.stock} bacha hai${isFinite(s.daysLeft) ? `, lagbhag ${Math.max(0, Math.floor(s.daysLeft))} din ka` : ""}.`, `${it.stock} ${shortItem(it)} left${isFinite(s.daysLeft) ? `, about ${Math.max(0, Math.floor(s.daysLeft))} days' worth` : ""}.`, `${shortItem(it)} ${it.stock} మిగిలి ఉంది${isFinite(s.daysLeft) ? `, సుమారు ${Math.max(0, Math.floor(s.daysLeft))} రోజులకు సరిపోతుంది` : ""}.`, `${shortItem(it)} ${it.stock} बचा है${isFinite(s.daysLeft) ? `, लगभग ${Math.max(0, Math.floor(s.daysLeft))} दिन का` : ""}।`);
         add(`<div class="vs-done grey"><span class="chk2">📦</span><span>${esc(msg)}</span></div>`);
         await say(msg); return finishRun(run, 2200);
       }
@@ -959,7 +1037,7 @@
     let c = null;
     if (r.intent === "new_customer") {
       act.name = r.name;
-      if (!act.name) { const a = await ask(run, "Naam kya hai?", [], { k: "Naya khata", interpret: (t) => ({ value: t.replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") }) }); act.name = a.value; }
+      if (!act.name) { const a = await ask(run, "Naam kya hai?", [], { k: U("Naya khata"), interpret: (t) => ({ value: t.replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") }) }); act.name = a.value; }
       act.phone = r.phone; act.area = r.customer.area;
       const dup = S.customers.find((x) => x.name.toLowerCase() === act.name.toLowerCase());
       return confirmAndSave(run, src, act, null, { note: dup ? `${dup.name} (${dup.area}) naam ka khata pehle se hai. Naya alag khata banega.` : null });
@@ -969,11 +1047,16 @@
     if (r.intent === "sale") {
       act.items = r.items.filter((x) => x.qty > 0).map((x) => ({ id: x.id, qty: x.qty, replaced: x.replaced }));
       act.extras = (r.extras || []).filter((x) => x.amount > 0).map((x) => ({ name: x.name, amount: x.amount, replaced: x.replaced }));
+      // items the shop has not priced yet ("do kilo atta" in a new shop): ask, then save as an amount line
+      for (const u of r.unpriced || []) {
+        const a = await ask(run, T(`${u.label} kitne ka?`, `How much for ${u.label}?`, `${u.label} ఎంత?`, `${u.label} कितने का?`), [], { k: T("Daam", "Price", "ధర", "दाम"), interpret: (t) => { const n = N.numberize(N.normalize(t).split(" ")).find((x) => typeof x === "object"); return n ? { value: n.n } : null; } });
+        act.extras.push({ name: u.label, amount: a.value });
+      }
       act.payType = r.payment_type;
       if (r.customer.ids.length || r.customer.unknown) { c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai, cancel."); }
       else if (act.payType === "udhaar") { c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai, cancel."); }
       if (c && !act.payType) {
-        const a = await ask(run, "Cash ya udhaar?", [{ label: "Cash", value: "cash" }, { label: "UPI", value: "upi" }, { label: "Udhaar", value: "udhaar", cls: "yes" }], { k: "Payment", interpret: (t) => { const k = N.answer(t, S.settings.lang).kind; return ["cash", "upi", "udhaar"].includes(k) ? { value: k } : null; } });
+        const a = await ask(run, "Cash ya udhaar?", [{ label: "Cash", value: "cash" }, { label: "UPI", value: "upi" }, { label: U("Udhaar"), value: "udhaar", cls: "yes" }], { k: "Payment", interpret: (t) => { const k = N.answer(t, S.settings.lang).kind; return ["cash", "upi", "udhaar"].includes(k) ? { value: k } : null; } });
         act.payType = a.value;
       }
       if (!act.payType) act.payType = "cash"; // a bill with no name is a cash sale
@@ -988,7 +1071,7 @@
         act.amount = a.value;
       }
       if (r.intent === "udhaar_or_payment") {
-        const a = await ask(run, T(`${m(act.amount)} udhaar likhna hai ya paise mile?`, `${m(act.amount)}: is this credit given, or money received?`, `${m(act.amount)} అప్పు రాయాలా, లేక డబ్బు అందిందా?`), [{ label: "Udhaar", value: "udhaar" }, { label: "Paise mile", value: "payment", cls: "yes" }], { k: "Kya hua?", interpret: (t) => { const k = N.answer(t, S.settings.lang).kind; return k === "udhaar" ? { value: "udhaar" } : k === "payment" || k === "cash" ? { value: "payment" } : null; } });
+        const a = await ask(run, T(`${m(act.amount)} udhaar likhna hai ya paise mile?`, `${m(act.amount)}: is this credit given, or money received?`, `${m(act.amount)} అప్పు రాయాలా, లేక డబ్బు అందిందా?`, `${m(act.amount)} उधार लिखना है या पैसे मिले?`), [{ label: U("Udhaar"), value: "udhaar" }, { label: "Paise mile", value: "payment", cls: "yes" }], { k: "Kya hua?", interpret: (t) => { const k = N.answer(t, S.settings.lang).kind; return k === "udhaar" ? { value: "udhaar" } : k === "payment" || k === "cash" ? { value: "payment" } : null; } });
         act.intent = a.value;
       }
     }
@@ -1000,18 +1083,18 @@
     if (c && credit) {
       const usual = D.usualUdhaar(S, c.id);
       if (amountNow > 10000 || (usual > 0 && amountNow > usual * 5)) {
-        const a = await ask(run, T(`${m(amountNow)}? Yeh ${c.short} ke usual ${usual ? m(usual) : ""} se kaafi zyada hai. Pakka likhoon?`, `${m(amountNow)}? That's much more than ${c.short}'s usual ${usual ? m(usual) : ""}. Should I save it?`, `${m(amountNow)}? ఇది ${c.short} సాధారణ ${usual ? m(usual) : ""} కంటే చాలా ఎక్కువ. ఖచ్చితంగా రాయాలా?`), yesNo, { k: "Dobara check", warn: true, interpret: yn });
+        const a = await ask(run, T(`${m(amountNow)}? Yeh ${c.short} ke usual ${usual ? m(usual) : ""} se kaafi zyada hai. Pakka likhoon?`, `${m(amountNow)}? That's much more than ${c.short}'s usual ${usual ? m(usual) : ""}. Should I save it?`, `${m(amountNow)}? ఇది ${c.short} సాధారణ ${usual ? m(usual) : ""} కంటే చాలా ఎక్కువ. ఖచ్చితంగా రాయాలా?`, `${m(amountNow)}? यह ${c.short} के आम ${usual ? m(usual) : ""} से काफ़ी ज़्यादा है। पक्का लिखूँ?`), yesNo, { k: "Dobara check", warn: true, interpret: yn });
         if (a.value !== "yes") return cancelAll("Theek hai, nahi likha.");
         src.acknowledgements.unusual = true;
       }
       const bal = D.balance(S, c.id), od = D.overdueDays(S, c.id);
       if (bal > 0 && od >= 30) {
-        const a = await ask(run, T(`${c.short} ke ${m(bal)} pehle se baaki hain, ${od} din se. Phir bhi likh doon?`, `${c.short} already owes ${m(bal)}, for ${od} days. Add this anyway?`, `${c.short} ఇప్పటికే ${m(bal)} బాకీ ఉన్నారు, ${od} రోజులుగా. అయినా రాయాలా?`), yesNo, { k: "Late payer", warn: true, interpret: yn });
+        const a = await ask(run, T(`${c.short} ke ${m(bal)} pehle se baaki hain, ${od} din se. Phir bhi likh doon?`, `${c.short} already owes ${m(bal)}, for ${od} days. Add this anyway?`, `${c.short} ఇప్పటికే ${m(bal)} బాకీ ఉన్నారు, ${od} రోజులుగా. అయినా రాయాలా?`, `${c.short} के ${m(bal)} पहले से बाकी हैं, ${od} दिन से। फिर भी लिख दूँ?`), yesNo, { k: "Late payer", warn: true, interpret: yn });
         if (a.value !== "yes") return cancelAll("Theek hai, nahi likha. Kuch save nahi hua.");
         src.acknowledgements.late = true;
       }
     } else if (act.intent === "payment" && amountNow > 10000) {
-      const a = await ask(run, T(`${m(amountNow)} mile? Bada amount hai. Pakka?`, `Received ${m(amountNow)}? That's a big amount. Are you sure?`, `${m(amountNow)} అందిందా? పెద్ద మొత్తం. ఖచ్చితమా?`), yesNo, { k: "Dobara check", warn: true, interpret: yn });
+      const a = await ask(run, T(`${m(amountNow)} mile? Bada amount hai. Pakka?`, `Received ${m(amountNow)}? That's a big amount. Are you sure?`, `${m(amountNow)} అందిందా? పెద్ద మొత్తం. ఖచ్చితమా?`, `${m(amountNow)} मिले? बड़ी रकम है। पक्का?`), yesNo, { k: "Dobara check", warn: true, interpret: yn });
       if (a.value !== "yes") return cancelAll("Theek hai, nahi likha.");
       src.acknowledgements.unusual = true;
     }
@@ -1024,9 +1107,9 @@
     if (ids.length > 1) {
       const cs = ids.map(cust);
       const sameArea = new Set(cs.map((c) => c.area)).size < cs.length;
-      const q = sameArea ? cs.map((c) => c.name).join(T(" ya ", " or ", " లేదా ")) + "?" : T(cs.map((c) => `${c.area} wale`).join(" ya ") + "?", `Which one: ${cs.map((c) => c.area).join(" or ")}?`, cs.map((c) => `${c.area} వారు`).join(" లేదా ") + "?");
-      const a = await ask(run, q, cs.map((c) => ({ label: sameArea ? c.name : T(`${c.area} wale`, c.area, `${c.area} వారు`), value: c.id })), {
-        k: "Kaun se?", note: T(`${cs.length} ${cs[0].short} hain.`, `${cs.length} customers named ${cs[0].short}.`, `${cs.length} మంది ${cs[0].short} ఉన్నారు.`),
+      const q = sameArea ? cs.map((c) => c.name).join(T(" ya ", " or ", " లేదా ", " या ")) + "?" : T(cs.map((c) => `${c.area} wale`).join(" ya ") + "?", `Which one: ${cs.map((c) => c.area).join(" or ")}?`, cs.map((c) => `${c.area} వారు`).join(" లేదా ") + "?", cs.map((c) => `${c.area} वाले`).join(" या ") + "?");
+      const a = await ask(run, q, cs.map((c) => ({ label: sameArea ? c.name : T(`${c.area} wale`, c.area, `${c.area} వారు`, `${c.area} वाले`), value: c.id })), {
+        k: "Kaun se?", note: T(`${cs.length} ${cs[0].short} hain.`, `${cs.length} customers named ${cs[0].short}.`, `${cs.length} మంది ${cs[0].short} ఉన్నారు.`, `${cs.length} ${cs[0].short} हैं।`),
         interpret: (t) => {
           const area = N.findArea(N.numberize(N.normalize(t).split(" ")));
           if (area) { const hit = cs.find((c) => c.area.toLowerCase() === area.toLowerCase()); if (hit) return { value: hit.id }; }
@@ -1037,9 +1120,9 @@
     }
     if (r.customer.unknown) {
       const nm = r.customer.unknown;
-      const a = await ask(run, T(`${nm} naam ka khata nahi hai. Naya khata bana doon?`, `There's no account named ${nm}. Should I create one?`, `${nm} పేరుతో ఖాతా లేదు. కొత్త ఖాతా తెరవాలా?`), yesNo, { k: "Naya khata?", interpret: yn });
+      const a = await ask(run, T(`${nm} naam ka khata nahi hai. Naya khata bana doon?`, `There's no account named ${nm}. Should I create one?`, `${nm} పేరుతో ఖాతా లేదు. కొత్త ఖాతా తెరవాలా?`, `${nm} नाम का खाता नहीं है। नया खाता बना दूँ?`), yesNo, { k: "Naya khata?", interpret: yn });
       if (a.value !== "yes") return null;
-      const b = await ask(run, T(`${nm} ji ko call aur WhatsApp bhej sakte hain?`, `May KathAI call and WhatsApp ${nm}?`, `${nm} గారికి KathAI కాల్ మరియు WhatsApp చేయవచ్చా?`), yesNo, { k: "Permission", interpret: yn });
+      const b = await ask(run, T(`${nm} ji ko call aur WhatsApp bhej sakte hain?`, `May KathAI call and WhatsApp ${nm}?`, `${nm} గారికి KathAI కాల్ మరియు WhatsApp చేయవచ్చా?`, `${nm} जी को कॉल और WhatsApp भेज सकते हैं?`), yesNo, { k: "Permission", interpret: yn });
       const action = { intent: "new_customer", name: nm, consent: b.value === "yes" };
       let c;
       if (API.DEMO_MODE) { c = D.apply(S, action, { text: "Naya khata: " + nm, source: "voice" }); store.save(); }
@@ -1054,41 +1137,42 @@
     }
     const top = S.customers.slice().sort((x, y) => D.balance(S, y.id) - D.balance(S, x.id)).slice(0, 4);
     const a = await ask(run, "Kiske khate mein likhoon?", top.map((c) => ({ label: `${c.short} · ${c.area}`, value: c.id })), {
-      k: "Naam", interpret: (t) => { const rr = N.understand(t + " ko", S); return rr.customer.ids.length === 1 ? { value: rr.customer.ids[0] } : null; },
+      k: U("Naam"), interpret: (t) => { const rr = N.understand(t + " ko", S); return rr.customer.ids.length === 1 ? { value: rr.customer.ids[0] } : null; },
     });
     return cust(a.value);
   }
 
   function cardFor(act, c) {
     if (act.intent === "sale") {
-      const rows = (act.extras || []).map((x) => `<div class="${x.replaced ? "fix" : ""}"><span>${esc(x.name)}${x.replaced ? T(" (sudhara)", " (fixed)", " (సరిచేశారు)") : ""}</span><span>${D.money2(x.amount)}</span></div>`).join("") + act.items.map((l) => { const it = item(l.id); return `<div class="${l.replaced ? "fix" : ""}"><span>${esc(it.name)} × ${l.qty}${l.replaced ? " (sudhara)" : ""}</span><span>${D.money2(l.qty * it.sell)}</span></div>`; }).join("");
+      const rows = (act.extras || []).map((x) => `<div class="${x.replaced ? "fix" : ""}"><span>${esc(x.name)}${x.replaced ? T(" (sudhara)", " (fixed)", " (సరిచేశారు)", " (सुधारा)") : ""}</span><span>${D.money2(x.amount)}</span></div>`).join("") + act.items.map((l) => { const it = item(l.id); return `<div class="${l.replaced ? "fix" : ""}"><span>${esc(it.name)} × ${l.qty}${l.replaced ? " (sudhara)" : ""}</span><span>${D.money2(l.qty * it.sell)}</span></div>`; }).join("");
       const total = saleTotal(act);
       const spoken = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kilo ${it.aliases[0]}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${m(x.amount)} ka ${x.name}`)).join(", ");
       const spokenEn = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} kg ${shortItem(it)}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${x.name} ${m(x.amount)}`)).join(", ");
+      const spokenHi = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} किलो ${shortItem(it)}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${m(x.amount)} का ${x.name}`)).join(", ");
       const spokenTe = act.items.map((l) => { const it = item(l.id); return it.unit === "kg" ? `${l.qty} కిలో ${shortItem(it)}` : `${l.qty} ${shortItem(it)}`; }).concat((act.extras || []).map((x) => `${m(x.amount)} ${x.name}`)).join(", ");
-      return { total, html: `<div class="vs-card"><div class="vs-card__h"><div><b>${c ? esc(c.name) : "Cash sale"}</b><small>${c ? esc(c.area) : "Bina naam ka bill"}</small></div><span class="tag ${act.payType === "udhaar" ? "" : "tag--fast"}">${act.payType}</span></div><div class="vs-card__rows">${rows}</div><div class="vs-card__t"><span>${T("Kul", "Total", "మొత్తం")}</span><b>${D.money2(total)}</b></div></div>`,
+      return { total, html: `<div class="vs-card"><div class="vs-card__h"><div><b>${c ? esc(c.name) : "Cash sale"}</b><small>${c ? esc(c.area) : "Bina naam ka bill"}</small></div><span class="tag ${act.payType === "udhaar" ? "" : "tag--fast"}">${act.payType}</span></div><div class="vs-card__rows">${rows}</div><div class="vs-card__t"><span>${T("Kul", "Total", "మొత్తం", "कुल")}</span><b>${D.money2(total)}</b></div></div>`,
         q: T(`${act.corrected ? "Theek hai, " : ""}${c ? c.short + ", " : ""}${spoken}. Kul ${m(total)}, ${act.payType === "udhaar" ? "udhaar mein" : act.payType === "upi" ? "UPI se" : "cash"}. Sahi hai?`,
           `${act.corrected ? "Okay, " : ""}${c ? c.short + ", " : ""}${spokenEn}. Total ${m(total)}, ${act.payType === "udhaar" ? "on credit" : act.payType === "upi" ? "by UPI" : "in cash"}. Is that right?`,
-          `${act.corrected ? "సరే, " : ""}${c ? c.short + ", " : ""}${spokenTe}. మొత్తం ${m(total)}, ${act.payType === "udhaar" ? "అప్పుగా" : act.payType === "upi" ? "UPI ద్వారా" : "క్యాష్"}. సరేనా?`) };
+          `${act.corrected ? "సరే, " : ""}${c ? c.short + ", " : ""}${spokenTe}. మొత్తం ${m(total)}, ${act.payType === "udhaar" ? "అప్పుగా" : act.payType === "upi" ? "UPI ద్వారా" : "క్యాష్"}. సరేనా?`, `${act.corrected ? "ठीक है, " : ""}${c ? c.short + ", " : ""}${spokenHi}। कुल ${m(total)}, ${act.payType === "udhaar" ? "उधार में" : act.payType === "upi" ? "UPI से" : "नकद"}। सही है?`) };
     }
     if (act.intent === "udhaar" || act.intent === "payment") {
       const bal = D.balance(S, c.id), after = act.intent === "udhaar" ? bal + act.amount : bal - act.amount;
-      return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>${esc(c.name)}</b><small>${esc(c.area)}</small></div><span class="tag ${act.intent === "payment" ? "tag--fast" : ""}">${act.intent === "payment" ? "Payment" : "Udhaar"}</span></div><div class="vs-card__rows"><div><span>Pehle baaki</span><span>${m(bal)}</span></div><div><span>${act.intent === "payment" ? "Mile" : "Udhaar"}</span><span>${act.intent === "payment" ? "− " : "+ "}${m(act.amount)}</span></div></div><div class="vs-card__t"><span>Ab baaki</span><b>${m(after)}</b></div></div>`,
-        q: act.intent === "payment" ? T(`${c.short} se ${m(act.amount)} mile. Sahi hai?`, `Received ${m(act.amount)} from ${c.short}. Is that right?`, `${c.short} నుండి ${m(act.amount)} అందాయి. సరేనా?`) : T(`${c.short}, ${m(act.amount)} udhaar. Sahi hai?`, `${c.short}, ${m(act.amount)} on credit. Is that right?`, `${c.short}, ${m(act.amount)} అప్పు. సరేనా?`) };
+      return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>${esc(c.name)}</b><small>${esc(c.area)}</small></div><span class="tag ${act.intent === "payment" ? "tag--fast" : ""}">${act.intent === "payment" ? "Payment" : U("Udhaar")}</span></div><div class="vs-card__rows"><div><span>Pehle baaki</span><span>${m(bal)}</span></div><div><span>${act.intent === "payment" ? "Mile" : U("Udhaar")}</span><span>${act.intent === "payment" ? "− " : "+ "}${m(act.amount)}</span></div></div><div class="vs-card__t"><span>Ab baaki</span><b>${m(after)}</b></div></div>`,
+        q: act.intent === "payment" ? T(`${c.short} se ${m(act.amount)} mile. Sahi hai?`, `Received ${m(act.amount)} from ${c.short}. Is that right?`, `${c.short} నుండి ${m(act.amount)} అందాయి. సరేనా?`, `${c.short} से ${m(act.amount)} मिले। सही है?`) : T(`${c.short}, ${m(act.amount)} udhaar. Sahi hai?`, `${c.short}, ${m(act.amount)} on credit. Is that right?`, `${c.short}, ${m(act.amount)} అప్పు. సరేనా?`, `${c.short}, ${m(act.amount)} उधार। सही है?`) };
     }
     if (act.intent === "stock_in") {
       const it = item(act.itemId);
       return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>Stock aaya</b><small>${esc(it.name)} · kharid ${D.money2(it.buy)}</small></div><span class="tag">Stock</span></div><div class="vs-card__rows">${act.pack && act.qty !== act.cartons ? `<div><span>${act.cartons} carton × ${act.pack}</span><span>+${act.qty}</span></div>` : `<div><span>Aaya</span><span>+${act.qty}</span></div>`}<div><span>Pehle stock</span><span>${it.stock}</span></div></div><div class="vs-card__t"><span>Ab stock</span><b>${D.round2(it.stock + act.qty)}</b></div></div>`,
-        q: T(`${shortItem(it)} ${act.qty} jod doon? Sahi hai?`, `Add ${act.qty} ${shortItem(it)} to stock?`, `${shortItem(it)} ${act.qty} స్టాక్‌లో చేర్చాలా?`) };
+        q: T(`${shortItem(it)} ${act.qty} jod doon? Sahi hai?`, `Add ${act.qty} ${shortItem(it)} to stock?`, `${shortItem(it)} ${act.qty} స్టాక్‌లో చేర్చాలా?`, `${shortItem(it)} ${act.qty} जोड़ दूँ? सही है?`) };
     }
     if (act.intent === "price") {
       const it = item(act.itemId);
       return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>${esc(it.name)}</b><small>Naya daam · kharid ${D.money2(it.buy)}</small></div><span class="tag">Price</span></div><div class="vs-card__t"><span>${m(it.sell)} →</span><b>${D.money2(act.price)}</b></div></div>`,
-        q: T(`${shortItem(it)} ab ${m(it.sell)} se ${m(act.price)}. Theek hai?`, `Change ${shortItem(it)} from ${m(it.sell)} to ${m(act.price)}?`, `${shortItem(it)} ధర ${m(it.sell)} నుండి ${m(act.price)} కి మార్చాలా?`) };
+        q: T(`${shortItem(it)} ab ${m(it.sell)} se ${m(act.price)}. Theek hai?`, `Change ${shortItem(it)} from ${m(it.sell)} to ${m(act.price)}?`, `${shortItem(it)} ధర ${m(it.sell)} నుండి ${m(act.price)} కి మార్చాలా?`, `${shortItem(it)} अब ${m(it.sell)} से ${m(act.price)}। ठीक है?`) };
     }
     if (act.intent === "new_customer") {
-      return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>${esc(act.name)}</b><small>${esc(act.area || "Area nahi bataya")} · ${esc(act.phone || "Phone nahi bataya")}</small></div><span class="tag">Naya khata</span></div></div>`,
-        q: T(`${act.name} ji${act.area ? ", " + act.area : ""}. Khata bana doon?`, `${act.name}${act.area ? ", " + act.area : ""}. Create the account?`, `${act.name} గారు${act.area ? ", " + act.area : ""}. ఖాతా తెరవాలా?`) };
+      return { html: `<div class="vs-card"><div class="vs-card__h"><div><b>${esc(act.name)}</b><small>${esc(act.area || "Area nahi bataya")} · ${esc(act.phone || "Phone nahi bataya")}</small></div><span class="tag">${U(U("Naya khata"))}</span></div></div>`,
+        q: T(`${act.name} ji${act.area ? ", " + act.area : ""}. Khata bana doon?`, `${act.name}${act.area ? ", " + act.area : ""}. Create the account?`, `${act.name} గారు${act.area ? ", " + act.area : ""}. ఖాతా తెరవాలా?`, `${act.name} जी${act.area ? ", " + act.area : ""}। खाता बना दूँ?`) };
     }
   }
 
@@ -1112,7 +1196,7 @@
     }
     guard(run);
     if (act.intent === "new_customer") {
-      const b = await ask(run, T(`${act.name.split(" ")[0]} ji ko call aur WhatsApp bhej sakte hain?`, `May KathAI call and WhatsApp ${act.name.split(" ")[0]}?`, `${act.name.split(" ")[0]} గారికి KathAI కాల్ మరియు WhatsApp చేయవచ్చా?`), yesNo, { k: "Permission", interpret: yn });
+      const b = await ask(run, T(`${act.name.split(" ")[0]} ji ko call aur WhatsApp bhej sakte hain?`, `May KathAI call and WhatsApp ${act.name.split(" ")[0]}?`, `${act.name.split(" ")[0]} గారికి KathAI కాల్ మరియు WhatsApp చేయవచ్చా?`, `${act.name.split(" ")[0]} जी को कॉल और WhatsApp भेज सकते हैं?`), yesNo, { k: "Permission", interpret: yn });
       act.consent = b.value === "yes";
     }
     const itBefore = act.itemId ? item(act.itemId).sell : 0;
@@ -1134,20 +1218,24 @@
         if (error instanceof Cancel) throw error;
         if (error.code === "stale_state") await syncAfterSave();
         guard(run); apiError(error);
-        return cancelAll(error.code === "stale_state" ? "Naya hisaab dekh kar phir confirm kijiye." : "Entry save ki tasdeeq nahi hui.");
+        return cancelAll(error.code === "stale_state" ? T("Naya hisaab dekh kar phir confirm kijiye.", "The khata changed. Check it and confirm again.", "ఖాతా మారింది. చూసి మళ్ళీ నిర్ధారించండి.", "हिसाब बदल गया है। देखकर फिर से पक्का कीजिए।") : T("Entry save ki tasdeeq nahi hui.", "Could not confirm the entry was saved.", "ఎంట్రీ సేవ్ అయిందని నిర్ధారించలేకపోయాను.", "एंट्री सेव होने की पुष्टि नहीं हुई।"));
       }
     }
     if (S.settings.sound) VO.chime("ok");
 
     let msg = "";
-    if (act.intent === "sale") msg = EN()
-      ? (c ? (act.payType === "udhaar" ? `Added ${m(e.amount)} to ${c.short}'s credit. Total due now ${m(D.balance(S, c.id))}.` : `Received ${m(e.amount)} from ${c.short} ${act.payType === "upi" ? "by UPI" : "in cash"}.`) : `Sale of ${m(e.amount)} saved.`)
-      : (c ? (act.payType === "udhaar" ? `${c.short} ke ${m(e.amount)} udhaar mein likh diye. Ab kul ${m(D.balance(S, c.id))} baaki.` : `${c.short} se ${m(e.amount)} ${act.payType === "upi" ? "UPI se" : "cash"} mil gaye.`) : `${m(e.amount)} ki bikri likh di.`);
-    if (act.intent === "udhaar") msg = T(`${c.short} ke ${m(act.amount)} likh diye. Ab kul ${m(D.balance(S, c.id))} baaki.`, `Added ${m(act.amount)} for ${c.short}. Total due now ${m(D.balance(S, c.id))}.`, `${c.short} కి ${m(act.amount)} రాశాను. మొత్తం బాకీ ${m(D.balance(S, c.id))}.`);
-    if (act.intent === "payment") msg = T(`${m(act.amount)} mil gaye. Ab ${m(D.balance(S, c.id))} baaki.`, `Received ${m(act.amount)}. ${m(D.balance(S, c.id))} still due.`, `${m(act.amount)} అందాయి. ఇంకా ${m(D.balance(S, c.id))} బాకీ.`);
-    if (act.intent === "stock_in") msg = T(`${act.qty} ${shortItem(item(act.itemId))} jod diye. Ab stock ${item(act.itemId).stock}.`, `Added ${act.qty} ${shortItem(item(act.itemId))}. Stock is now ${item(act.itemId).stock}.`, `${act.qty} ${shortItem(item(act.itemId))} చేర్చాను. ఇప్పుడు స్టాక్ ${item(act.itemId).stock}.`);
-    if (act.intent === "price") msg = T(`${shortItem(item(act.itemId))} ab ${m(itBefore)} se ${m(act.price)}.`, `${shortItem(item(act.itemId))} changed from ${m(itBefore)} to ${m(act.price)}.`, `${shortItem(item(act.itemId))} ధర ${m(itBefore)} నుండి ${m(act.price)} కి మార్చాను.`);
-    if (act.intent === "new_customer") msg = T(`${act.name} ji ka khata ban gaya.`, `Account created for ${act.name}.`, `${act.name} ఖాతా తెరిచాను.`);
+    if (act.intent === "sale") {
+      const owes = c ? m(D.balance(S, c.id)) : "";
+      msg = c && act.payType === "udhaar"
+        ? T(`${c.short} ke ${m(e.amount)} udhaar mein likh diye. Ab kul ${owes} baaki.`, `Added ${m(e.amount)} to ${c.short}'s credit. Total due now ${owes}.`, `${c.short} కి ${m(e.amount)} అప్పు రాశాను. మొత్తం బాకీ ${owes}.`, `${c.short} के ${m(e.amount)} उधार में लिख दिए। अब कुल ${owes} बाकी।`)
+        : c ? T(`${c.short} se ${m(e.amount)} ${act.payType === "upi" ? "UPI se" : "cash"} mil gaye.`, `Received ${m(e.amount)} from ${c.short} ${act.payType === "upi" ? "by UPI" : "in cash"}.`, `${c.short} నుండి ${m(e.amount)} ${act.payType === "upi" ? "UPI ద్వారా" : "నగదుగా"} అందాయి.`, `${c.short} से ${m(e.amount)} ${act.payType === "upi" ? "UPI से" : "नकद"} मिल गए।`)
+        : T(`${m(e.amount)} ki bikri likh di.`, `Sale of ${m(e.amount)} saved.`, `${m(e.amount)} అమ్మకం రాశాను.`, `${m(e.amount)} की बिक्री लिख दी।`);
+    }
+    if (act.intent === "udhaar") msg = T(`${c.short} ke ${m(act.amount)} likh diye. Ab kul ${m(D.balance(S, c.id))} baaki.`, `Added ${m(act.amount)} for ${c.short}. Total due now ${m(D.balance(S, c.id))}.`, `${c.short} కి ${m(act.amount)} రాశాను. మొత్తం బాకీ ${m(D.balance(S, c.id))}.`, `${c.short} के ${m(act.amount)} लिख दिए। अब कुल ${m(D.balance(S, c.id))} बाकी।`);
+    if (act.intent === "payment") msg = T(`${m(act.amount)} mil gaye. Ab ${m(D.balance(S, c.id))} baaki.`, `Received ${m(act.amount)}. ${m(D.balance(S, c.id))} still due.`, `${m(act.amount)} అందాయి. ఇంకా ${m(D.balance(S, c.id))} బాకీ.`, `${m(act.amount)} मिल गए। अब ${m(D.balance(S, c.id))} बाकी।`);
+    if (act.intent === "stock_in") msg = T(`${act.qty} ${shortItem(item(act.itemId))} jod diye. Ab stock ${item(act.itemId).stock}.`, `Added ${act.qty} ${shortItem(item(act.itemId))}. Stock is now ${item(act.itemId).stock}.`, `${act.qty} ${shortItem(item(act.itemId))} చేర్చాను. ఇప్పుడు స్టాక్ ${item(act.itemId).stock}.`, `${act.qty} ${shortItem(item(act.itemId))} जोड़ दिए। अब स्टॉक ${item(act.itemId).stock}।`);
+    if (act.intent === "price") msg = T(`${shortItem(item(act.itemId))} ab ${m(itBefore)} se ${m(act.price)}.`, `${shortItem(item(act.itemId))} changed from ${m(itBefore)} to ${m(act.price)}.`, `${shortItem(item(act.itemId))} ధర ${m(itBefore)} నుండి ${m(act.price)} కి మార్చాను.`, `${shortItem(item(act.itemId))} अब ${m(itBefore)} से ${m(act.price)}।`);
+    if (act.intent === "new_customer") msg = T(`${act.name} ji ka khata ban gaya.`, `Account created for ${act.name}.`, `${act.name} ఖాతా తెరిచాను.`, `${act.name} जी का खाता बन गया।`);
     if (saved && !EN()) msg = saved.replyText;   // the server writes Hinglish or Telugu; English stays local
 
     const custNow = c || (act.intent === "new_customer" ? (saved ? cust(e.customerId) : e) : null);
@@ -1208,8 +1296,8 @@
       try { t = (await API.summary(kind)).text; } catch (error) { apiError(error); }
       guard(run);
     }
-    add(`<div class="vs-ask"><span class="label">${kind === "plan" ? T("☀ Aaj ka plan", "☀ Today's plan", "☀ ఈ రోజు ప్లాన్") : T("☾ Aaj ka hisaab", "☾ Today's summary", "☾ ఈ రోజు లెక్క")}</span><q>${esc(t)}</q></div>`);
-    setState(kind === "plan" ? "Aaj ka plan" : "Aaj ka hisaab");
+    add(`<div class="vs-ask"><span class="label">${kind === "plan" ? T("☀ Aaj ka plan", "☀ Today's plan", "☀ ఈ రోజు ప్లాన్", "☀ आज का प्लान") : T("☾ Aaj ka hisaab", "☾ Today's summary", "☾ ఈ రోజు లెక్క", "☾ आज का हिसाब")}</span><q>${esc(t)}</q></div>`);
+    setState(kind === "plan" ? T("Aaj ka plan", "Today's plan", "ఈ రోజు ప్లాన్", "आज का प्लान") : T("Aaj ka hisaab", "Today's summary", "ఈ రోజు లెక్క", "आज का हिसाब"));
     await say(t, true);
     guard(run);
     finishRun(run, 2600);
@@ -1218,7 +1306,7 @@
   /* ========================================================================
      AI CALLS — simulated, rule-bound, plug-in ready
      ======================================================================== */
-  const OUT_LABEL = { date: "Vaada", part: "Part", dispute: "Vivaad", cant: "Mushkil", stop: "No calls", wrong: "Galat no.", noanswer: "No answer", paid_claim: "Paid?", completed: "Done" };
+  const OUT_LABEL = { date: "Vaada", part: "Part", dispute: U("Vivaad"), cant: "Mushkil", stop: "No calls", wrong: "Galat no.", noanswer: "No answer", paid_claim: "Paid?", completed: "Done" };
 
   /* ------------------------------------------------- Live AI calls (Bolna)
      Rows come from Supabase; Realtime repaints the moment a call changes or finishes. */
@@ -1378,14 +1466,14 @@
     if (r.scope === "due") {
       const list = D.callList(S).filter((x) => x.ok);
       if (!list.length) { add(`<div class="vs-done grey"><span class="chk2">📞</span><span>${L("Abhi kisi ko call nahi karni.")}</span></div>`); await say("Abhi kisi ko call nahi karni."); return finishRun(run); }
-      if (!callingNow()) { const msg = T(`Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`, `It's outside calling hours. Calls happen only between ${S.settings.callStart}:00 and ${S.settings.callEnd}:00.`, `ఇప్పుడు కాల్ చేసే సమయం కాదు. కాల్స్ ${S.settings.callStart} నుండి ${S.settings.callEnd} గంటల మధ్యే చేస్తాము.`); add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
-      const a = await ask(run, T(`${list.length} ${list.length === 1 ? "vyakti hai" : "log hain"}. Call laga doon?`, `${list.length} ${list.length === 1 ? "customer" : "customers"} to call. Start the calls?`, `${list.length} మందికి కాల్ చేయాలి. కాల్స్ మొదలుపెట్టాలా?`), yesNo, { k: "AI calls", interpret: yn, note: list.map((x) => `${x.c.short} ${m(x.bal)}`).join(" · ") });
+      if (!callingNow()) { const msg = T(`Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`, `It's outside calling hours. Calls happen only between ${S.settings.callStart}:00 and ${S.settings.callEnd}:00.`, `ఇప్పుడు కాల్ చేసే సమయం కాదు. కాల్స్ ${S.settings.callStart} నుండి ${S.settings.callEnd} గంటల మధ్యే చేస్తాము.`, `अभी कॉल का समय नहीं। कॉल ${S.settings.callStart} से ${S.settings.callEnd} बजे तक ही होती हैं।`); add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
+      const a = await ask(run, T(`${list.length} ${list.length === 1 ? "vyakti hai" : "log hain"}. Call laga doon?`, `${list.length} ${list.length === 1 ? "customer" : "customers"} to call. Start the calls?`, `${list.length} మందికి కాల్ చేయాలి. కాల్స్ మొదలుపెట్టాలా?`, `${list.length} ${list.length === 1 ? "व्यक्ति है" : "लोग हैं"}। कॉल लगा दूँ?`), yesNo, { k: "AI calls", interpret: yn, note: list.map((x) => `${x.c.short} ${m(x.bal)}`).join(" · ") });
       if (a.value !== "yes") return cancelAll("Theek hai, abhi nahi.");
       finishRun(run, 600); location.hash = "#calls"; await sleep(400); callBatch(); return;
     }
     const c = await resolveCustomer(run, r); if (!c) return cancelAll("Theek hai.");
     if (!canCall(c, true)) { const row = D.callList(S).find((x) => x.c.id === c.id); const msg = !callingNow() ? "Abhi call ka samay nahi." : `${c.short} ko call nahi hogi: ${row ? row.why : "kuch baaki nahi"}.`; add(`<div class="vs-done grey"><span class="chk2">📞</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2400); }
-    const a = await ask(run, T(`${c.short} ko call laga doon?`, `Should I call ${c.short}?`, `${c.short} కి కాల్ చేయాలా?`), yesNo, { k: "AI call", interpret: yn });
+    const a = await ask(run, T(`${c.short} ko call laga doon?`, `Should I call ${c.short}?`, `${c.short} కి కాల్ చేయాలా?`, `${c.short} को कॉल लगा दूँ?`), yesNo, { k: "AI call", interpret: yn });
     if (a.value !== "yes") return cancelAll("Theek hai.");
     finishRun(run, 600); callOne(c.id);
   }
@@ -1396,7 +1484,7 @@
   micBtn.addEventListener("click", () => {
     if (VC.finish && !VC.listening) { // answer the pending question by voice
       const run = VC.run;
-      capture(run, { silenceMs: 2200, record: false, label: L("Jawab sun rahi hoon…") }).then((res) => { if (res.text && VC.interpret) { const v = VC.interpret(res.text); if (v) VC.finish({ ...v, via: "voice", text: res.text }); else toast("Samajh nahi aaya", `Suna: “${res.text}”`, "warn"); } }).catch(() => {});
+      capture(run, { silenceMs: 2200, record: false, label: L("Jawab sun rahi hoon…") }).then((res) => { if (res.text && VC.interpret) { const v = VC.interpret(res.text); if (v) VC.finish({ ...v, via: "voice", text: res.text }); else toast(U("Samajh nahi aaya"), `Suna: “${res.text}”`, "warn"); } }).catch(() => {});
       return;
     }
     begin();
@@ -1405,7 +1493,7 @@
   $("#typeForm").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#typeInput").value.trim(); if (!v) return; $("#typeInput").value = ""; $("#typeForm").classList.remove("flash"); runText(v); });
   addEventListener("keydown", (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (e.key === "Escape") { cancelAll(VC.busy ? "Ruk gaye." : null); return; }
+    if (e.key === "Escape") { cancelAll(VC.busy ? T("Ruk gaye.", "Stopped.", "ఆపేశాను.", "रुक गए।") : null); return; }
     if (e.code === "Space" && !typing && !e.repeat) { e.preventDefault(); if (!VC.busy) begin(); else if (VC.finish && !VC.listening) micBtn.click(); }
   });
   addEventListener("keyup", (e) => { const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); if (e.code === "Space" && !typing && VC.listening) VO.stop(); });
@@ -1419,7 +1507,7 @@
       try { await API.patchShop({ settings: { tts: on, sound: on } }); await syncAfterSave(); }
       catch (error) { apiError(error); return; }
     }
-    toast(on ? "Sound on" : "Sound off", on ? "Jawab bol kar sunaye jayenge." : "Sirf screen par dikhega.");
+    toast(on ? "Sound on" : "Sound off", on ? T("Jawab bol kar sunaye jayenge.", "Replies will be spoken aloud.", "సమాధానాలు చదివి వినిపిస్తాను.", "जवाब बोलकर सुनाए जाएँगे।") : T("Sirf screen par dikhega.", "Replies will only show on screen.", "స్క్రీన్‌పై మాత్రమే చూపిస్తాను.", "सिर्फ़ स्क्रीन पर दिखेगा।"));
   });
 
   store.on(() => { if (API.DEMO_MODE) { S = store.state; badges(); } });

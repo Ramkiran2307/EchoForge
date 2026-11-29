@@ -88,10 +88,15 @@ function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, stat
   const customer = resolveSpokenCustomer(raw.customer_heard, raw.area_heard, state.customers);
   let match = customer.score;
   const extras: { name: string; amount: number; replaced: boolean }[] = [];
+  const unpriced: { name: string; qty: number; unit: string; label: string }[] = [];
   const lines = raw.items.flatMap((line) => {
     if (line.amount != null && !line.qty) { extras.push({ name: itemName(line.heard), amount: line.amount, replaced: raw.corrected }); return []; }
     const resolved = resolveSpokenItem(line.heard, state.items);
-    if (!resolved) { match = 0; return []; }
+    if (!resolved) {
+      // an item the shop has not listed, with a quantity: the Counter asks its price
+      if (line.qty) { const name = itemName(line.heard); const unit = line.unit ?? "pc"; unpriced.push({ name, qty: line.qty, unit, label: line.qty + " " + (unit === "pc" ? "" : unit + " ") + name }); return []; }
+      match = 0; return [];
+    }
     const { item, score } = resolved;
     match = Math.min(match, score);
     const qty = line.unit === "g" && item.unit === "kg" ? (line.qty ?? 0) / 1000 : line.qty ?? 0;
@@ -104,14 +109,14 @@ function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, stat
   const cartons = raw.intent === "stock_in" && raw.items[0]?.unit === "carton";
   const packSize = cartons ? raw.pack_size ?? state.items.find((item) => item.id === first?.id)?.pack ?? null : null;
   const qty = raw.intent === "stock_in" ? first ? (cartons ? (packSize ? packSize * first.qty : null) : first.qty) : null : null;
-  if ((raw.intent === "sale" && ((!lines.length && !extras.length) || lines.some((line) => line.qty <= 0))) ||
+  if ((raw.intent === "sale" && ((!lines.length && !extras.length && !unpriced.length) || lines.some((line) => line.qty <= 0))) ||
     (["stock_in", "stock_query", "price"].includes(raw.intent) && lines.length !== 1) ||
     (raw.intent === "stock_in" && !qty) || (raw.intent === "price" && raw.amount === null) ||
     (raw.intent === "balance" && !raw.customer_heard)) match = 0;
   const paymentType = raw.payment_type ?? (raw.intent === "sale" && !raw.customer_heard ? "cash" : null);
   return {
     intent: raw.intent, customer: { ids: customer.ids, unknown: customer.unknown, area: raw.area_heard },
-    items: lines, extras, payment_type: paymentType,
+    items: lines, extras, unpriced, payment_type: paymentType,
     amount: ["price", "payment", "udhaar", "udhaar_or_payment"].includes(raw.intent) ? raw.amount : null,
     phone: raw.intent === "new_customer" ? raw.phone : null,
     name: raw.intent === "new_customer" ? raw.customer_heard : undefined,

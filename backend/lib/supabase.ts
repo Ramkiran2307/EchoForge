@@ -18,6 +18,11 @@ export function dbError(error: DbFailure): never {
     confirmation_required: [400, "The entry must be confirmed."],
     shop_missing: [404, "Shop not found."],
     item_missing: [404, "Item not found."],
+    entry_missing: [404, "Entry not found or already removed."],
+    customer_not_found: [404, "Customer not found."],
+    invalid_payment_balance: [409, "A payment link requires an outstanding balance of at least Rs. 1 and within the supported limit."],
+    payment_balance_changed: [409, "The balance changed. Wait for the existing payment link to expire before creating another one."],
+    sms_not_allowed: [409, "SMS requires a valid Indian mobile number and customer consent."],
     call_not_allowed: [409, "Calling requires a valid number and customer consent."],
     outside_call_hours: [409, "This is outside the shop's calling hours."],
     weekly_call_limit: [409, "The weekly call limit was reached."],
@@ -39,12 +44,12 @@ type ItemRow = {
 };
 type CustomerRow = {
   id: string; name: string; short_name: string | null; phone: string | null; area: string | null; language: string | null;
-  consent_call: boolean; consent_whatsapp: boolean; flags: string[]; aliases: string[]; seeded_late: boolean;
+  consent_call: boolean; consent_whatsapp: boolean; consent_sms?: boolean; flags: string[]; aliases: string[]; seeded_late: boolean;
 };
 export type EntryRow = {
   id: string; created_at: string; type: EntryType; customer_id: string | null; pay_type: PaymentType | null;
   amount: number; lines: Entry["items"]; spoken_text: string | null; clip_id: string | null;
-  source: Entry["source"]; confidence: number | null; old_price: number | null;
+  source: Entry["source"]; confidence: number | null; old_price: number | null; voided_at?: string | null;
 };
 type CallRow = {
   id: string; created_at: string; customer_id: string; outcome: string; summary: string;
@@ -62,12 +67,13 @@ const mapItem = (row: ItemRow): Item => ({
 });
 const mapCustomer = (row: CustomerRow): Customer => ({
   id: row.id, name: row.name, short: row.short_name || row.name, phone: row.phone || "", area: row.area || "", lang: row.language || "Hindi",
-  consent: { call: row.consent_call, whatsapp: row.consent_whatsapp }, flags: row.flags, aliases: row.aliases, late: row.seeded_late,
+  consent: { call: row.consent_call, whatsapp: row.consent_whatsapp, sms: row.consent_sms ?? false }, flags: row.flags, aliases: row.aliases, late: row.seeded_late,
 });
 export const mapEntry = (row: EntryRow): Entry => ({
   id: row.id, ts: Date.parse(row.created_at), type: row.type, customerId: row.customer_id, payType: row.pay_type,
   amount: Number(row.amount), items: row.lines, text: row.spoken_text || "", clipId: row.clip_id, source: row.source,
   conf: row.confidence === null ? undefined : Number(row.confidence), old: row.old_price === null ? undefined : Number(row.old_price),
+  voided: row.voided_at ? Date.parse(row.voided_at) : undefined,
 });
 export const mapCall = (row: CallRow): Call => ({
   id: row.id, ts: Date.parse(row.created_at), customerId: row.customer_id, outcome: row.outcome, summary: row.summary,

@@ -4,7 +4,7 @@ KathAI runs its existing static Counter in the browser. Signed-in shops use Type
 
 ## Local setup
 
-Use Node.js 24. Run these commands in this `backend/` folder. The local server also serves the website from `../frontend`.
+Use Node.js 24. Run these commands in the project folder.
 
 ~~~powershell
 npm ci
@@ -66,21 +66,42 @@ Authenticated requests use `Authorization: Bearer <Supabase session access token
 | GET | /api/passport | Computes the Lending Passport and its scoring inputs |
 | GET | /api/clips/:id | Returns a signed playback URL |
 | POST | /api/calls/run | Logs a simulated call after server-side hour, consent, number and weekly-limit checks |
-| POST | /api/outbox | Logs a simulated WhatsApp or UPI item |
+| POST | /api/outbox | Creates a Razorpay Payment Link or logs a simulated outreach item |
+| POST | /api/webhooks/razorpay | Accepts signed Razorpay payment confirmations |
 | GET | /api/session-config | Public sign-in configuration |
 | PATCH, POST, DELETE | /api/shop | Authenticated settings, consent and shop-data deletion |
 
-The Sarvam REST endpoint reports a language detection probability. It can be absent when a language is fixed. The Counter uses it when provided and otherwise uses the browser confidence as a hint. The browser live words are interim during recording. Signed-in commands use the final Sarvam text, with a typed fallback, and offline audio can be retried from Home. Confirmed changes are stored in Supabase. Real phone calls, WhatsApp sends and payment collection are outside this implementation.
+The Sarvam REST endpoint reports a language detection probability. It can be absent when a language is fixed. The Counter uses it when provided and otherwise uses the browser confidence as a hint. The browser live words are interim during recording. Signed-in commands use the final Sarvam text, with a typed fallback, and offline audio can be retried from Home. Confirmed changes are stored in Supabase. Customer calls and WhatsApp outreach use the existing simulators.
+
+## Razorpay payment requests
+
+1. If you manage migrations in SQL Editor, run `supabase/migrations/005_razorpay_payment_links.sql` after 001, 002 and 004. You can skip 003 in the editor because 004 removes its optional sample-data function. If you manage migrations with the linked Supabase CLI, use `supabase db push` to apply pending migrations in order.
+2. Sign in and read `shopId` from the authenticated `GET /api/state` response. Put it in `RAZORPAY_SHOP_ID` to bind this merchant account to the correct shop.
+3. Generate a Key ID and Key Secret in [Razorpay Test Mode](https://razorpay.com/docs/payments/dashboard/account-settings/api-keys/). Put them in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Store the variables in `.env.local` locally or the matching Vercel environment. Keep these values server-side.
+4. Add a [Razorpay webhook](https://razorpay.com/docs/webhooks/setup-edit-payments/) for `payment_link.paid` at `https://YOUR-DEPLOYMENT/api/webhooks/razorpay`. Use a publicly reachable URL. Choose a separate signing secret and enter the same value in the dashboard and `RAZORPAY_WEBHOOK_SECRET`. Use different signing secrets for Test and Live Mode.
+
+Send the following JSON to authenticated `POST /api/outbox` to generate a link for one customer.
+
+~~~json
+{"kind":"payment_link","customer_id":"CUSTOMER_UUID","send_sms":false}
+~~~
+
+Use a customer ID from `GET /api/state`. KathAI reads the full outstanding balance from Supabase and returns `url`, `amountPaise`, `mode` and `smsRequested`. Open or share the URL for Razorpay Checkout. An unpaid link is valid for 24 hours. If the balance changes while a link is active, KathAI waits for the existing link to expire before issuing a new one.
+
+Test Mode never requests an SMS or changes the ledger. Use the Razorpay test checkout and check the webhook result before using live credentials. To send real SMS and collect real payments, activate the Razorpay merchant account, configure Live Mode keys and a Live Mode webhook, and redeploy. When a customer has agreed to payment texts, record that consent with authenticated `POST /api/shop` using `{"customer_id":"CUSTOMER_UUID","channel":"sms","allowed":true}`. Create the live link with `send_sms:true`. Razorpay sends to the customer's saved Indian mobile number, and KathAI records the payment when Razorpay confirms it. `smsRequested` reports the link's SMS setting. Use Razorpay's dashboard to check delivery. Refunds are handled in the Razorpay dashboard and need to be reconciled separately.
+
+The existing Counter stays as it is. Payment-link creation and SMS consent are available through the endpoints above.
 
 ## Verify and deploy
 
 ~~~powershell
 npm run typecheck
 npm test
+npm run build
 npm run smoke -- .\utterance.wav
 ~~~
 
-The tests mock provider requests and execute the actual SQL migrations against embedded Postgres. The smoke command uses real Sarvam and NVIDIA credentials and prints provider latencies. Use a short recording with demo data. The website in `../frontend` is plain static files with the Supabase browser bundle checked in, so it needs no build step.
+The tests mock provider requests and execute the actual SQL migrations against embedded Postgres. The smoke command uses real Sarvam and NVIDIA credentials and prints provider latencies. Use a short recording with demo data. The static build copies the existing pages, assets and Supabase browser bundle to dist.
 
 For a deployment, use Node.js 24 and the Other framework preset. Set the environment variables and redirects in the intended Vercel project, then create a preview with `vercel`. Confirm shop sign-in, voice capture, a confirmed entry, reload persistence, and demo mode in the preview before using `vercel --prod`.
 

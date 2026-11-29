@@ -7,6 +7,7 @@ import { stt, interpret, tts, clip } from "./lib/routes/voice.ts";
 import { entries } from "./lib/routes/entries.ts";
 import { calls, outbox } from "./lib/routes/outreach.ts";
 import { state, summary, passport, shop, sessionConfig } from "./lib/routes/shop.ts";
+import { razorpayWebhook } from "./lib/routes/payments.ts";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(ROOT, "../frontend");   // the static website lives next to the backend
@@ -22,7 +23,7 @@ const TYPES = {
 };
 const routes = new Map(Object.entries({
   "/api/stt": stt, "/api/understand": interpret, "/api/tts": tts, "/api/entries": entries,
-  "/api/calls/run": calls, "/api/outbox": outbox, "/api/state": state, "/api/summary": summary,
+  "/api/calls/run": calls, "/api/outbox": outbox, "/api/webhooks/razorpay": razorpayWebhook, "/api/state": state, "/api/summary": summary,
   "/api/passport": passport, "/api/shop": shop, "/api/session-config": sessionConfig,
 }));
 
