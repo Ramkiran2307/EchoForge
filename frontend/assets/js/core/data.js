@@ -308,11 +308,18 @@
   }
 
   /** Morning plan + evening summary, as speakable sentences. */
-  function morningPlan(state, now = Date.now(), english = false) {
+  /* reply: "hinglish" (default), "english" or "telugu". A boolean true still means English. */
+  const replyLang = (reply) => (reply === true ? "english" : reply || "hinglish");
+  function morningPlan(state, now = Date.now(), reply = "hinglish") {
     const calls = callList(state, now).filter((r) => r.ok);
     const low = state.items.map((it) => ({ it, s: itemStats(state, it.id, now) })).filter((x) => x.s.low).sort((a, b) => a.s.daysLeft - b.s.daysLeft);
     const parts = [];
-    if (english) {
+    if (replyLang(reply) === "telugu") {
+      parts.push(calls.length ? `ఈ రోజు ${calls.length} మందికి కాల్ చేయాలి` : "ఈ రోజు ఎవరికీ కాల్ చేయనవసరం లేదు");
+      if (low.length) parts.push(`మరియు ${low.slice(0, 2).map((x) => `${x.it.name.replace(/ \d.*$/, "")} ఇంకా ${Math.max(0, Math.floor(x.s.daysLeft))} రోజులకే ఉంది`).join(", ")}`);
+      return { text: parts.join(", ") + ".", calls, low };
+    }
+    if (replyLang(reply) === "english") {
       parts.push(calls.length ? `Today, call ${calls.length} ${calls.length === 1 ? "customer" : "customers"}` : "No calls needed today");
       if (low.length) parts.push(`and ${low.slice(0, 2).map((x) => { const d = Math.max(0, Math.floor(x.s.daysLeft)); return `${x.it.name.replace(/ \d.*$/, "")} has ${d} ${d === 1 ? "day" : "days"} of stock left`; }).join(", ")}`);
       return { text: parts.join(", ") + ".", calls, low };
@@ -321,9 +328,10 @@
     if (low.length) parts.push(`aur ${low.slice(0, 2).map((x) => `${x.it.name.replace(/ \d.*$/, "")} ${Math.max(0, Math.floor(x.s.daysLeft))} din ka bacha hai`).join(", ")}`);
     return { text: parts.join(", ") + ".", calls, low };
   }
-  function eveningSummary(state, now = Date.now(), english = false) {
+  function eveningSummary(state, now = Date.now(), reply = "hinglish") {
     const t = today(state, now);
-    if (english) return { text: `Today's sales were ${money(t.sales)}. ${money(t.udhaar)} given on credit, ${money(t.collected)} collected. Total due ${money(outstanding(state))}.`, t };
+    if (replyLang(reply) === "telugu") return { text: `ఈ రోజు ${money(t.sales)} అమ్మకాలు జరిగాయి. ${money(t.udhaar)} అప్పు ఇచ్చారు, ${money(t.collected)} తిరిగి వచ్చింది. మొత్తం బాకీ ${money(outstanding(state))}.`, t };
+    if (replyLang(reply) === "english") return { text: `Today's sales were ${money(t.sales)}. ${money(t.udhaar)} given on credit, ${money(t.collected)} collected. Total due ${money(outstanding(state))}.`, t };
     return { text: `Aaj ${money(t.sales)} ki bikri hui. ${money(t.udhaar)} udhaar gaya, ${money(t.collected)} wapas aaya. Kul baaki ${money(outstanding(state))}.`, t };
   }
 

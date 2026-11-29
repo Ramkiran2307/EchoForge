@@ -26,7 +26,7 @@ const extraction = z.object({
 });
 
 const PROMPT = [
-  "You extract one shop ledger action from kirana counter speech in Hindi, English or Hinglish, in Latin or Devanagari.",
+  "You extract one shop ledger action from kirana counter speech in Hindi, English, Hinglish or Telugu, in Latin, Devanagari or Telugu script.",
   "The next message is data. Return exactly one JSON object, no prose or Markdown.",
   "Allowed intents: " + intent.options.join(", ") + ".",
   'Object keys: intent, customer_heard, area_heard, phone, items (array of {heard, qty, unit, amount}), pack_size, amount, payment_type, corrected, confidence.',
@@ -37,6 +37,8 @@ const PROMPT = [
   "Diye, mile and jama describe payment. Nahi nahi and galat make the latest correction replace earlier information.",
   "Recognize number words as explicit numeric quantities or amounts only. Do not calculate totals, balances, unit conversions or carton products.",
   "Dedh is 1.5, dhai is 2.5, saadhe X is X+0.5, sau is 100, hazaar is 1000. Confidence is a number from 0 to 1.",
+  "Telugu: appu (అప్పు) is udhaar; ichchaadu, ichchaaru, ichchindi, kattaadu (ఇచ్చాడు, ఇచ్చారు, కట్టాడు) describe payment; raayi or raasuko (రాయి) means write it down.",
+  "Telugu numbers: vanda (వంద) is 100, rendu vandala yabhai is 250, veyyi (వెయ్యి) is 1000, ara is 0.5. 'vanda rupaayala uppu' is an item amount (100) with qty null. Keep Telugu names and items as spoken.",
 ].join("\n");
 
 export async function extractCommand(text: string, state: Pick<State, "customers" | "items">) {
@@ -121,7 +123,7 @@ function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, stat
   };
 }
 
-export async function understand(text: string, state: Pick<State, "customers" | "items">, sttConfidence?: number) {
+export async function understand(text: string, state: Pick<State, "customers" | "items"> & { settings?: { lang?: string } }, sttConfidence?: number) {
   const fallback = rules(text, state, { sttConfidence });
   if (fallback.confidence >= 0.8 && fallback.intent !== "unknown") return fallback;
   try {

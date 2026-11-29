@@ -213,6 +213,27 @@ describe("authenticated API contracts", () => {
     expect(empty.status).toBe(400);
   });
 
+  it("saves Telugu settings and answers a Telugu shop in Telugu script", async () => {
+    expect((await request("shop", { method: "PATCH", body: { settings: { lang: "te-IN", reply: "telugu" } } })).status).toBe(200);
+    expect((await request("shop", { method: "PATCH", body: { settings: { lang: "ta-IN" } } })).status).toBe(400);
+    const shopRow = mockState.shop as { settings: Record<string, string> };
+    shopRow.settings = { lang: "te-IN", reply: "telugu" };
+    try {
+      const parsed = await (await request("understand", { body: { text: "రమేష్ కి మూడు వందల అప్పు రాయి" } })).json();
+      expect(parsed).toMatchObject({ intent: "udhaar", amount: 300, customer: { ids: [customer] } });
+      const action = { intent: "udhaar", customerId: customer, amount: 300 };
+      const saved = await request("entries", { body: { action, spoken_text: "రమేష్ కి మూడు వందల అప్పు", confirmed: true, acknowledgements: { late: true, unusual: true } } });
+      expect(saved.status).toBe(201);
+      // The mocked commit RPC always returns a cash sale, so check the reply's script and the receipt built from the real udhaar entry.
+      expect((await saved.json()).replyText).toMatch(/[ఀ-౿]/);
+      expect([...seen].reverse().find(({ path }) => path.endsWith("kathai_commit_entry"))?.body)
+        .toMatchObject({ p_meta: { receipt_text: "Gupta Store: Ramesh ji కి ₹300 అప్పు రాశాను. మొత్తం బాకీ ₹1,500." } });
+      expect(await (await request("summary?kind=day")).json()).toMatchObject({ text: expect.stringContaining("ఈ రోజు") });
+    } finally {
+      shopRow.settings = {};
+    }
+  });
+
   it("serves state, summary, passport, and simulated outreach", async () => {
     expect(await (await request("state")).json()).toMatchObject({ shopId: shop, ledger: [{ amount: 1200 }] });
     expect(await (await request("summary?kind=plan")).json()).toMatchObject({ text: expect.stringContaining("Aaj") });

@@ -34,6 +34,17 @@ function reply(entry: Entry, state: State) {
   const customer = state.customers.find((value) => value.id === entry.customerId);
   const item = state.items.find((value) => value.id === entry.items[0]?.id);
   const currentBalance = customer ? format(balance(state, customer.id)) : "";
+  // Fixed templates in Telugu script, so Sarvam's Telugu voice reads them naturally. Names and amounts are never translated.
+  if (state.settings.reply === "telugu") {
+    if (entry.type === "payment") return format(entry.amount) + " అందాయి. ఇంకా " + currentBalance + " బాకీ.";
+    if (entry.type === "udhaar" || (entry.type === "sale" && entry.payType === "udhaar")) {
+      return customer?.short + " కి " + format(entry.amount) + " అప్పు రాశాను. మొత్తం బాకీ " + currentBalance + ".";
+    }
+    if (entry.type === "sale") return format(entry.amount) + " అమ్మకం రాశాను.";
+    if (entry.type === "stock") return entry.items[0].qty + " " + item?.name + " చేర్చాను. ఇప్పుడు స్టాక్ " + item?.stock + ".";
+    if (entry.type === "price") return item?.name + " ధర " + format(entry.old ?? 0) + " నుండి " + format(entry.items[0].price) + " కి మార్చాను.";
+    return (customer?.name ?? "కొత్త") + " ఖాతా తెరిచాను.";
+  }
   if (entry.type === "payment") return format(entry.amount) + " mil gaye. Ab " + currentBalance + " baaki.";
   if (entry.type === "udhaar" || (entry.type === "sale" && entry.payType === "udhaar")) {
     return customer?.short + " ke " + format(entry.amount) + " udhaar likh diye. Ab " + currentBalance + " baaki.";

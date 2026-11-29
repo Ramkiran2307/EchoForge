@@ -139,9 +139,10 @@
   if (supported.tts) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
   function pickVoice(text) {
     const deva = /[ऀ-ॿ]/.test(text);
-    const pref = deva ? ["hi-IN"] : ["en-IN", "hi-IN"];
+    const telugu = /[ఀ-౿]/.test(text);
+    const pref = telugu ? ["te-IN"] : deva ? ["hi-IN"] : ["en-IN", "hi-IN"];
     for (const p of pref) {
-      const v = voices.find((x) => x.lang === p && /google/i.test(x.name)) || voices.find((x) => x.lang === p) || voices.find((x) => x.lang.replace("_", "-").startsWith(p.slice(0, 2)) && p.startsWith("hi"));
+      const v = voices.find((x) => x.lang === p && /google/i.test(x.name)) || voices.find((x) => x.lang === p) || voices.find((x) => x.lang.replace("_", "-").startsWith(p.slice(0, 2)) && (p.startsWith("hi") || p.startsWith("te")));
       if (v) return v;
     }
     return null;
@@ -150,9 +151,13 @@
     return new Promise((res) => {
       if (!supported.tts || opts.mute) return res();
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(String(text).replace(/₹/g, opts.english ? "rupees " : "rupaye ").replace(/(\d),(\d)/g, "$1$2"));
+      const telugu = /[ఀ-౿]/.test(text);
+      const spokenText = telugu
+        ? String(text).replace(/(\d),(\d)/g, "$1$2").replace(/₹\s?([\d.]+)/g, "$1 రూపాయలు")
+        : String(text).replace(/₹/g, opts.english ? "rupees " : "rupaye ").replace(/(\d),(\d)/g, "$1$2");
+      const u = new SpeechSynthesisUtterance(spokenText);
       const v = pickVoice(text);
-      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-IN";
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = telugu ? "te-IN" : "en-IN";
       u.rate = opts.rate || 0.95;
       let done = false;
       const end = () => { if (!done) { done = true; res(); } };

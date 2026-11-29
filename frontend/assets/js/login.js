@@ -65,7 +65,8 @@
   }
   function focusScreen() {
     const scr = $(`.screen[data-screen="${screen}"]`, right);
-    const t = scr && (scr.querySelector("input:not([type=radio])") || scr.querySelector("h1"));
+    const t = screen === "start" ? $("#btnGoogle")
+      : scr && (scr.querySelector("input:not([type=radio]):not([type=checkbox]):not(:disabled)") || scr.querySelector("h1"));
     if (!t) return;
     if (t.tagName === "H1") t.tabIndex = -1;
     t.focus({ preventScroll: true });
@@ -197,6 +198,18 @@
 
   /* -------------------------------------------------------------- phone */
   const phoneIn = $("#phone"), phoneField = $("#phoneField");
+  /* Mobile-number login is shown but switched off until Supabase has an SMS provider.
+     It starts off (no flash of a working field) and turns on by itself once Phone is enabled. */
+  function setPhone(on) {
+    $("#phoneForm").classList.toggle("is-off", !on);
+    phoneIn.disabled = !on;
+    $("#btnSend").disabled = !on;
+    $("#btnSend").hidden = !on;
+    $("#phoneSoon").hidden = on;
+    $("#phoneNote").hidden = on;
+    if (!on) fieldError("#phoneErr", "", phoneField);
+  }
+  setPhone(false);
   const digitsOf = (v) => {
     let d = v.replace(/\D/g, "");
     if (d.length > 10 && d.startsWith("91")) d = d.slice(2);
@@ -210,6 +223,7 @@
   });
   $("#phoneForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!A.phoneEnabled) return setPhone(false);
     const d = digitsOf(phoneIn.value);
     if (d.length !== 10) { nudge(phoneField); return fieldError("#phoneErr", "Enter all 10 digits of your mobile number.", phoneField); }
     if (!A.validPhone(d)) { nudge(phoneField); return fieldError("#phoneErr", "Indian mobile numbers start with 6, 7, 8 or 9.", phoneField); }
@@ -287,9 +301,12 @@
   $("#btnBack").addEventListener("click", editNumber);
 
   /* ------------------------------------------------------------- google */
-  $("#btnGoogle").addEventListener("click", async () => {
+  const googleBtn = $("#btnGoogle");
+  googleBtn.addEventListener("click", async () => {
+    if (googleBtn.disabled) return;                // a double tap must not start two sign-ins
     const run = ++googleRun;
     method = "google";
+    googleBtn.disabled = true;
     A.setRemember($("#keep").checked);
     go("google");
     try {
@@ -298,10 +315,17 @@
       if (s) afterSignIn(s);                      // Supabase mode leaves the page instead
     } catch (err) {
       if (run !== googleRun) return;
-      method = null; await go("start"); alertBox(err.message || "Google sign-in did not finish. Try again.");
+      method = null; googleBtn.disabled = false;
+      await go("start"); alertBox(err.message || "Google sign-in did not finish. Try again.");
     }
   });
-  $("#btnGoogleCancel").addEventListener("click", () => { googleRun++; method = null; go("start"); });
+  $("#btnGoogleCancel").addEventListener("click", () => { googleRun++; method = null; googleBtn.disabled = false; go("start"); });
+  /* Pressing Back on Google's page restores this page from the browser cache, frozen on
+     "waiting for Google". Put it back on the start screen. */
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted || screen !== "google") return;
+    googleRun++; method = null; googleBtn.disabled = false; go("start");
+  });
 
   /* --------------------------------------------------------------- shop */
   $("#shopForm").addEventListener("submit", async (e) => {
@@ -357,21 +381,28 @@
     $("#acctId").textContent = s.user.method === "phone" ? A.maskPhone(s.user.phone) : s.user.email || "Google account";
     swap("signed");
   }
-  $("#btnSwitch").addEventListener("click", async () => { await A.signOut(); method = null; phone = ""; user = null; shop = null; go("start"); });
+  $("#btnSwitch").addEventListener("click", async () => {
+    await A.signOut().catch(() => {});
+    method = null; phone = ""; user = null; shop = null; googleBtn.disabled = false; go("start");
+  });
 
   addEventListener("offline", () => alertBox("You are offline. Signing in needs the internet. You can still try the demo."));
   addEventListener("online", hideAlert);
 
   /* ------------------------------------------------------------ start up */
   (async () => {
-    const back = await A.finishRedirect().catch((error) => { alertBox(error.message); return null; });
+    let problem = "";
+    const back = await A.finishRedirect().catch((error) => { problem = error.message; return null; });
     $("#demoNote").hidden = A.mode !== "demo";
+    setPhone(A.phoneEnabled);
+    if (A.mode === "unreachable" && !problem) problem = "Could not reach KathAI sign-in. Check your internet and reload the page.";
     const s = back || A.session();
     if (s?.shop && !back && !params.has("account")) { location.replace(nextHref); return; }
     if (s?.shop && back && !params.has("account")) { user = s.user; shop = s.shop; method = s.user.method; swap("start"); await openBook(); return finish(s, false); }
     if (s && s.shop) showSigned(s);                               // came with ?account
     else if (s) { user = s.user; method = s.user.method; phone = s.user.phone || ""; swap("shop"); }
     else swap("start");
+    if (problem) alertBox(problem);                               // after swap(), which clears the alert
     openBook();
   })();
 })();

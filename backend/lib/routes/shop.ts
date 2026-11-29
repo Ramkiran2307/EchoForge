@@ -18,7 +18,7 @@ export const passport = endpoint("GET", async (req) => {
 });
 
 const settings = z.object({
-  lang: z.enum(["hi-IN", "en-IN"]).optional(), reply: z.enum(["hinglish", "english"]).optional(), tts: z.boolean().optional(), sound: z.boolean().optional(),
+  lang: z.enum(["hi-IN", "en-IN", "te-IN"]).optional(), reply: z.enum(["hinglish", "english", "telugu"]).optional(), tts: z.boolean().optional(), sound: z.boolean().optional(),
   rate: z.number().min(0.7).max(1.5).optional(), silenceMs: z.number().int().min(1500).max(6000).optional(),
   callStart: z.number().int().min(0).max(23).optional(), callEnd: z.number().int().min(1).max(24).optional(),
   maxCallsPerWeek: z.number().int().min(1).max(10).optional(),

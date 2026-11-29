@@ -57,7 +57,7 @@ export interface Call {
 }
 export interface Settings {
   lang: string;
-  reply?: "hinglish" | "english";
+  reply?: "hinglish" | "english" | "telugu";
   tts: boolean;
   rate: number;
   sound: boolean;

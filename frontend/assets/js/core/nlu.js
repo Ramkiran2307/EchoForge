@@ -1,6 +1,6 @@
 /* ==========================================================================
    KathAI core · understanding (NLU)
-   Turns a spoken sentence (Hindi, English, Hinglish, Devanagari or Latin)
+   Turns a spoken sentence (Hindi, English, Hinglish, Telugu; Devanagari, Telugu or Latin script)
    into the same JSON an LLM would return:
      { intent, customer, items, amount, payment_type, confidence, ... }
    Number words ("dedh sau", "saadhe teen kilo") are converted in code.
@@ -59,6 +59,91 @@
   }
 
   /* ------------------------------------------------------------------------
+     Telugu: script → Latin, then Telugu shop words → the tokens the parser knows
+     ("Ramesh ki moodu vandala appu raayi" → "ramesh ki three hundred udhaar likho")
+     ------------------------------------------------------------------------ */
+  const TELUGU_SCRIPT = /[ఀ-౿]/;
+  const TE_V = { "అ": "a", "ఆ": "aa", "ఇ": "i", "ఈ": "ee", "ఉ": "u", "ఊ": "oo", "ఋ": "ru", "ఎ": "e", "ఏ": "e", "ఐ": "ai", "ఒ": "o", "ఓ": "o", "ఔ": "au" };
+  const TE_M = { "ా": "aa", "ి": "i", "ీ": "ee", "ు": "u", "ూ": "oo", "ృ": "ru", "ె": "e", "ే": "e", "ై": "ai", "ొ": "o", "ో": "o", "ౌ": "au", "ః": "h" };
+  const TE_C = { "క": "k", "ఖ": "kh", "గ": "g", "ఘ": "gh", "ఙ": "n", "చ": "ch", "ఛ": "chh", "జ": "j", "ఝ": "jh", "ఞ": "n", "ట": "t", "ఠ": "th", "డ": "d", "ఢ": "dh", "ణ": "n",
+    "త": "t", "థ": "th", "ద": "d", "ధ": "dh", "న": "n", "ప": "p", "ఫ": "ph", "బ": "b", "భ": "bh", "మ": "m", "య": "y", "ర": "r", "ఱ": "r", "ల": "l", "ళ": "l", "వ": "v", "శ": "sh", "ష": "sh", "స": "s", "హ": "h" };
+  function teluguWord(w) {
+    let out = "";
+    const chars = [...w.normalize("NFC")];
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i], nx = chars[i + 1];
+      const code = ch.codePointAt(0);
+      if (code >= 0x0C66 && code <= 0x0C6F) { out += String(code - 0x0C66); continue; }   // Telugu digits
+      if (TE_V[ch]) { out += TE_V[ch]; continue; }
+      if (TE_C[ch]) {
+        out += TE_C[ch];
+        if (nx === "్") { i++; continue; }                 // virama: no vowel
+        if (nx && TE_M[nx]) continue;
+        out += "a";                                        // Telugu sounds the inherent vowel, also at the end (వంద → vanda)
+        continue;
+      }
+      if (TE_M[ch]) { out += TE_M[ch]; continue; }
+      if (ch === "ం" || ch === "ఁ") { out += nx && TE_C[nx] ? "n" : "m"; continue; }   // బియ్యం → biyyam, వంద → vanda
+      out += ch;
+    }
+    return out;
+  }
+  function telugu(text) {
+    if (!TELUGU_SCRIPT.test(text)) return text;
+    return text.replace(/[ఀ-౿]+/g, teluguWord);
+  }
+  /* Romanised Telugu (as written above, or as spoken in Latin) → words the Hinglish parser already understands. */
+  const TE_LATIN = {
+    // numbers: units, tens (composed like "iravai aidu" = 25) and multipliers ("rendu vandala yabhai" = 250)
+    okati: "one", okkati: "one", oka: "one", okka: "one", rendu: "two", moodu: "three", mudu: "three", naalugu: "four", nalugu: "four", naalgu: "four",
+    aidu: "five", aidhu: "five", ayidu: "five", aaru: "six", edu: "seven", yedu: "seven", enimidi: "eight", enmidi: "eight", tommidi: "nine", thommidi: "nine", padi: "ten", padhi: "ten",
+    padakondu: "11", pannendu: "twelve", padamoodu: "13", padnaalugu: "14", padihenu: "fifteen", padhihenu: "fifteen", padahaaru: "16", padihedu: "17", paddenimidi: "18", pandommidi: "19",
+    iravai: "twenty", iruvai: "twenty", muppai: "thirty", muppay: "thirty", nalabhai: "forty", nalabai: "forty", yaabhai: "fifty", yabhai: "fifty", yabai: "fifty", ebhai: "fifty",
+    aravai: "sixty", debbai: "seventy", enabhai: "eighty", enabai: "eighty", tombhai: "ninety", tonbhai: "ninety", tombai: "ninety",
+    vanda: "hundred", vandalu: "hundred", vandala: "hundred", nooru: "hundred", veyyi: "thousand", velu: "thousand", vela: "thousand", laksha: "lakh", lakshalu: "lakh", lakshala: "lakh",
+    ara: "half", sagam: "half", paavu: "pav", pavu: "pav",
+    // money: "vanda rupaayala uppu" = ₹100 worth of salt
+    rupaayalu: "rs", rupayalu: "rs", roopaayalu: "rs", rupaayi: "rs", rupayi: "rs", roopaayi: "rs", rupaayala: "rs ka", rupayala: "rs ka", roopaayala: "rs ka",
+    // credit, payment, writing it down
+    appu: "udhaar", appuga: "udhaar", baakee: "baaki", nagadu: "cash", nagdu: "cash", kyaash: "cash", yoopeeai: "upi",
+    ichchaadu: "diye", ichaadu: "diye", ichadu: "diye", ichchadu: "diye", icchadu: "diye", ichhadu: "diye", ichchaaru: "diye", ichaaru: "diye", icharu: "diye", ichcharu: "diye", ichharu: "diye",
+    icchaaru: "diye", ichchindi: "diye", ichindi: "diye", ichhindi: "diye", icchindi: "diye", ichesaadu: "diye", ichesadu: "diye", ichesaaru: "diye", ichesaru: "diye",
+    kattaadu: "diye", kattadu: "diye", kattaaru: "diye", kattaru: "diye", kattindi: "diye",
+    raayi: "likho", rayi: "likho", raayandi: "likho", rayandi: "likho", raasuko: "likho", rasuko: "likho", raasko: "likho", rasko: "likho", raasukondi: "likho", raayu: "likho", rayu: "likho", raase: "likho", raasey: "likho",
+    // postpositions and respect words
+    gaaru: "ji", garu: "ji", ku: "ki", lo: "mein", nunchi: "se", nundi: "se", tho: "se",
+    // stock, accounts, questions
+    vachchindi: "aaya", vachindi: "aaya", vachchaayi: "aaye", vachaayi: "aaye", vachayi: "aaye", saruku: "maal", sarukulu: "maal", staak: "stock",
+    kotta: "naya", kotha: "naya", khaataa: "khata", khaata: "khata", khatha: "khata", enta: "kitna", entha: "kitna", migilindi: "bacha", migilinadi: "bacha",
+    eeroju: "aaj", ivvala: "aaj", ivaala: "aaj", ivvaala: "aaj", lekka: "hisaab", lekkalu: "hisaab", dhara: "price", dara: "price", dhaara: "price", kaal: "call", phon: "phone", plaan: "plan",
+    cheyyi: "kar do", cheyyandi: "kar do", cheyandi: "kar do", cheyi: "kar do", chey: "kar do", teruvu: "khol do", teravandi: "khol do", teruvandi: "khol do", pampu: "bhejo", pampandi: "bhejo",
+    // units written in Telugu script
+    graamu: "gram", graamulu: "gram", leetaru: "litre", pyaaket: "packet", pyaaketlu: "packet", dajanu: "dozen", kaartan: "carton",
+    // yes, no, stop, wrong
+    avunu: "haan", aunu: "haan", sare: "haan", saree: "haan", alaage: "haan", alage: "haan", kaadu: "nahi", kadu: "nahi", ledu: "nahi",
+    vaddu: "rehne do", vadhu: "rehne do", aapu: "ruko", aagu: "ruko", aapandi: "ruko", tappu: "galat",
+    // buying and selling
+    konnaadu: "liya", konnadu: "liya", konnaaru: "liya", konnaru: "liya", konnindi: "liya", teesukunnaadu: "liya", teesukunnadu: "liya", teeskunnadu: "liya", ammaanu: "becha", ammanu: "becha", ammesaanu: "becha",
+  };
+  /* Telugu glues words together ("అప్పురాయి" = appu + raayi). An unknown word made of two known words is split. */
+  function splitTelugu(w) {
+    for (let i = 2; i <= w.length - 2; i++) {
+      const head = TE_LATIN[w.slice(0, i)], tail = TE_LATIN[w.slice(i)];
+      if (head && tail) return head + " " + tail;
+    }
+    return null;
+  }
+  /** Telugu script, and Latin Telugu words when the shop speaks Telugu, become the parser's Hinglish tokens. */
+  function teluguToTokens(text, lang) {
+    const script = TELUGU_SCRIPT.test(text);
+    if (!script && lang !== "te-IN") return text;
+    // A zero-width non-joiner separates a name from its suffix (రమేష్‌కి); a zero-width joiner only shapes letters.
+    const spaced = text.replace(/‌/g, " ").replace(/‍/g, "");
+    return telugu(spaced).toLowerCase().replace(/[a-z]+/g, (w) => TE_LATIN[w] ?? splitTelugu(w) ?? w);
+  }
+
+
+  /* ------------------------------------------------------------------------
      Normalisation + tokenising
      ------------------------------------------------------------------------ */
   const PHRASES = [
@@ -72,8 +157,8 @@
     [/\bnahi nahi\b|\bnahin nahin\b|\bnai nai\b|\bno no\b|\bgalat\b|\bsorry\b|\bi mean\b|\bmatlab\b/g, " CORRECT "],
     [/\bdouble roti\b/g, " doubleroti "],
   ];
-  function normalize(raw) {
-    let t = deva(String(raw || "")).toLowerCase();
+  function normalize(raw, lang) {
+    let t = deva(teluguToTokens(String(raw || ""), lang)).toLowerCase();
     t = t.replace(/₹/g, " rs ").replace(/\brupaye\b|\brupay\b|\brupees?\b|\brs\.?/g, " rs ");
     t = t.replace(/(\d),(?=\d{2,3}\b)/g, "$1");           // 2,300 → 2300
     t = t.replace(/(\d)\s+(?=\d{3,}\b)/g, "$1");           // 98765 43210 → 9876543210
@@ -89,8 +174,9 @@
   const UNITS = {
     ek: 1, one: 1, do: 2, two: 2, teen: 3, three: 3, char: 4, chaar: 4, four: 4, paanch: 5, panch: 5, paach: 5, five: 5, chhe: 6, chhah: 6, che: 6, six: 6, saat: 7, seven: 7, aath: 8, eight: 8, nau: 9, nine: 9, das: 10, ten: 10,
     gyarah: 11, gyaarah: 11, eleven: 11, barah: 12, baarah: 12, twelve: 12, darjan: 12, dozen: 12, terah: 13, chaudah: 14, pandrah: 15, fifteen: 15, solah: 16, satrah: 17, atharah: 18, unnis: 19, bees: 20, bis: 20, twenty: 20,
-    pachees: 25, pachis: 25, tees: 30, thirty: 30, chalis: 40, chaalis: 40, forty: 40, pachaas: 50, pachas: 50, fifty: 50, sattar: 70, seventy: 70, assi: 80, eighty: 80, nabbe: 90, ninety: 90, adtaalees: 48, artalis: 48,
+    pachees: 25, pachis: 25, tees: 30, thirty: 30, chalis: 40, chaalis: 40, forty: 40, pachaas: 50, pachas: 50, fifty: 50, sattar: 70, seventy: 70, assi: 80, eighty: 80, nabbe: 90, ninety: 90, sixty: 60, adtaalees: 48, artalis: 48,
   };
+  const TENS = new Set(["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]);
   const FRACT = { aadha: 0.5, adha: 0.5, half: 0.5, pav: 0.25, paav: 0.25, dedh: 1.5, derh: 1.5, dhai: 2.5, dhaai: 2.5, adhai: 2.5 };
   const MOD = { saadhe: 0.5, sadhe: 0.5, sava: 0.25, sawa: 0.25, paune: -0.25, pone: -0.25 };
   const MULT = { sau: 100, hundred: 100, hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, thousand: 1000, lakh: 100000, lac: 100000 };
@@ -101,18 +187,28 @@
     const flush = () => { if (active) { out.push({ n: Math.round((total + (cur || 0)) * 100) / 100 }); } total = 0; cur = null; mod = 0; active = false; };
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
-      // "do" as a number only when a quantity/unit/item/multiplier follows (not "kar do")
+      const prev = words[i - 1];
+      // A smaller number right after a multiplier adds to it: "do sau pachaas", "2 sau 50", "rendu vandala yabhai".
+      // ("do" stays out of this: "paanch sau do" is usually "give 500".)
+      const addsToMultiplier = (value) => active && MULT[prev] !== undefined && value < MULT[prev];
       if (/^\d+(\.\d+)?$/.test(w)) {
-        if (active && cur !== null && !MULT[words[i - 1]]) flush();
-        cur = parseFloat(w) + mod; mod = 0; active = true; continue;
+        const value = parseFloat(w);
+        if (addsToMultiplier(value)) { total += cur || 0; cur = value; continue; }
+        if (active && cur !== null && !MULT[prev]) flush();
+        cur = value + mod; mod = 0; active = true; continue;
       }
       if (MOD[w] !== undefined) { if (active && cur !== null) flush(); mod = MOD[w]; active = true; continue; }
       if (FRACT[w] !== undefined) { if (active && cur !== null) flush(); cur = FRACT[w]; active = true; continue; }
       if (UNITS[w] !== undefined) {
+        if (w !== "do" && addsToMultiplier(UNITS[w])) { total += cur || 0; cur = UNITS[w]; continue; }
+        // "twenty five", "iravai aidu": a tens word then a single digit
+        if (active && cur !== null && TENS.has(prev) && UNITS[w] < 10 && w !== "do") { cur += UNITS[w]; continue; }
         if (active && cur !== null) flush();
         cur = UNITS[w] + mod; mod = 0; active = true; continue;
       }
-      if (MULT[w] !== undefined && active) {
+      if (MULT[w] !== undefined) {
+        // a bare "sau" / "vanda" / "hazaar" is 100 / 1000
+        if (!active) { active = true; cur = null; }
         const m = MULT[w];
         if (m >= 1000) { total += (cur === null ? 1 : cur) * m; cur = null; }
         else { cur = (cur === null ? 1 : cur) * m; }
@@ -323,7 +419,7 @@
      Intent + merge corrections → final JSON
      ------------------------------------------------------------------------ */
   function understand(raw, state, opts = {}) {
-    const norm = normalize(raw);
+    const norm = normalize(raw, opts.lang || (state.settings && state.settings.lang));
     const segs = norm.split(/\bCORRECT\b/).map((s) => s.trim()).filter(Boolean);
     const corrected = segs.length > 1;
     let p = parseSegment(segs[0] || "", state);
@@ -421,8 +517,8 @@
   /* ------------------------------------------------------------------------
      Short answers during a conversation
      ------------------------------------------------------------------------ */
-  function answer(raw) {
-    const t = normalize(raw);
+  function answer(raw, lang) {
+    const t = normalize(raw, lang);
     if (/\bCORRECT\b/.test(t) && t.replace(/\bCORRECT\b/, "").trim().split(" ").length > 1) return { kind: "correction", text: raw };
     if (/\b(haan|han|ha|haa|ji haan|ji|yes|yeah|sahi|theek|thik|ok|okay|bilkul|kar do|KARDO|LIKHO|save|pakka|haanji|hanji)\b/.test(t) && !/\b(nahi|nahin|na|no|mat)\b/.test(t)) return { kind: "yes" };
     if (/\b(nahi|nahin|nai|na|no|mat|CANCEL|cancel|ruko|stop|CORRECT)\b/.test(t)) return { kind: "no" };
@@ -433,5 +529,5 @@
     return { kind: "other", text: raw, norm: t };
   }
 
-  K.nlu = { understand, answer, normalize, numberize, deva, similar, findArea };
+  K.nlu = { understand, answer, normalize, numberize, deva, telugu, similar, findArea };
 })(window.KathAI = window.KathAI || {});
