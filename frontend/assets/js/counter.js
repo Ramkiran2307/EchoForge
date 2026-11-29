@@ -799,6 +799,9 @@
   let speechRequest;
   async function say(text, force) {
     if (!S.settings.tts && !force) return;
+    // typed entries and chips get answers on screen only: no voice, no text-to-speech cost.
+    // The ▶ play buttons (morning plan, summaries, call demo) pass force and still speak.
+    if (!force && !VC.voiceMode) return;
     text = L(text);
     if (!API.DEMO_MODE && navigator.onLine && text) {
       speechRequest?.abort();
@@ -855,13 +858,14 @@
         onInterim: (t) => { heard.innerHTML = `${esc(t)}<span class="caret"></span>`; },
       });
       guard(run);
-      if (!API.DEMO_MODE && record && res.clip && !offline) res = await sarvamFinal(res, run);
+      // nothing was said: do not send silence to Sarvam (saves speech-to-text credits)
+      if (!API.DEMO_MODE && record && res.clip && !offline && res.speech !== false) res = await sarvamFinal(res, run);
       heard.innerHTML = esc(res.text) || `<span class="interim">${res.noStt ? (offline ? "Recorded (offline)" : "Recorded") : L("Kuch suna nahi")}</span>`;
       return { ...res, offline, node: heard };
     } catch (e) {
       if (e instanceof Cancel) throw e;
       guard(run);
-      if (!API.DEMO_MODE && record && e.clip && navigator.onLine && e.code !== "mic") {
+      if (!API.DEMO_MODE && record && e.clip && navigator.onLine && e.code !== "mic" && e.speech !== false) {
         const res = await sarvamFinal({ text: "", clip: e.clip }, run);
         heard.textContent = res.text || L("Kuch suna nahi");
         return { ...res, offline: !navigator.onLine, node: heard };

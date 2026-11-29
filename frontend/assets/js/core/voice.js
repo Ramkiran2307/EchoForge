@@ -76,11 +76,41 @@
   }
 
   /* ------------------------------------------------------------------------
-     Listen: resolves with { text, confidence, clip, secs } or rejects
+     Voice meter: is someone actually speaking? Measures loudness from the mic itself, so the
+     mic stops on real silence even when the browser's captions stay quiet (Telugu) or invent
+     words from a fan or TV. The noise floor adapts, so steady room noise does not count as speech.
+     ------------------------------------------------------------------------ */
+  function voiceMeter(s) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume().catch(() => {});
+      const src = actx.createMediaStreamSource(s);
+      const an = actx.createAnalyser();
+      an.fftSize = 1024;
+      src.connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let floor = null;
+      return {
+        /** true while the level is clearly above the room's own noise */
+        speaking() {
+          an.getFloatTimeDomainData(buf);
+          let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          const rms = Math.sqrt(sum / buf.length);
+          floor = floor == null ? rms : rms < floor ? rms : floor + (rms - floor) * 0.005;   // drops fast, rises slowly
+          return rms > Math.max(0.012, floor * 3);
+        },
+        disconnect() { try { src.disconnect(); } catch (_) {} },
+      };
+    } catch (_) { return null; }
+  }
+
+  /* ------------------------------------------------------------------------
+     Listen: resolves with { text, confidence, clip, secs, speech } or rejects
+     Stops when nobody speaks for noSpeechMs (6 s), or silenceMs after the person stops, or at maxMs.
      ------------------------------------------------------------------------ */
   let active = null;
   function listen(opts = {}) {
-    const { lang = "en-IN", silenceMs = 3000, maxMs = 15000, onInterim = () => {}, onLevel = null, record = true, recordOnly = false } = opts;
+    const { lang = "en-IN", silenceMs = 3000, maxMs = 15000, noSpeechMs = 6000, onInterim = () => {}, onLevel = null, record = true, recordOnly = false } = opts;
     if (active) active.abort();
     return new Promise(async (resolve, reject) => {
       let s = null, rec = null, an = null, raf = 0;
@@ -88,20 +118,29 @@
       if (record) rec = startRecording(s);
       if (onLevel) { an = analyser(s); const loop = () => { if (an) onLevel(an.level()); raf = requestAnimationFrame(loop); }; loop(); }
 
+      // one silence watcher for both paths: loudness (meter) or recognised words mark "speaking"
+      const meter = voiceMeter(s), t0 = performance.now();
+      let lastVoice = 0, speech = false, onStop = () => {};
+      const markVoice = () => { lastVoice = performance.now(); speech = true; };
+      const watch = setInterval(() => {
+        const now = performance.now();
+        if (meter && meter.speaking()) markVoice();
+        if (now - t0 >= maxMs || (!speech && now - t0 >= noSpeechMs) || (speech && now - lastVoice >= silenceMs)) onStop();
+      }, 100);
+      const cleanup = () => { clearInterval(watch); cancelAnimationFrame(raf); an && an.disconnect(); meter && meter.disconnect(); };
+
       if (!SR || recordOnly) {
-        // no recogniser: record only (offline / unsupported) — caller asks for typing
+        // no recogniser: record only (offline / unsupported); the recording is transcribed later
         let stopped = false;
-        const stopAll = async () => { if (stopped) return; stopped = true; clearTimeout(timer); cancelAnimationFrame(raf); an && an.disconnect(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true }); };
+        const stopAll = async () => { if (stopped) return; stopped = true; cleanup(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true, speech: speech || !meter }); };
+        onStop = stopAll;
         active = { stop: stopAll, abort: stopAll };
-        const timer = setTimeout(stopAll, Math.min(maxMs, 6000));
         return;
       }
 
       const r = new SR();
       r.lang = lang; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
-      let finalText = "", confs = [], silenceT = null, heard = false, ended = false;
-      const armSilence = () => { clearTimeout(silenceT); silenceT = setTimeout(() => r.stop(), heard ? silenceMs : Math.max(silenceMs, 6000)); };
-      const hardStop = setTimeout(() => r.stop(), maxMs);
+      let finalText = "", confs = [], ended = false;
       r.onresult = (e) => {
         let interim = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -109,23 +148,24 @@
           if (res.isFinal) { finalText += res[0].transcript + " "; if (res[0].confidence) confs.push(res[0].confidence); }
           else interim += res[0].transcript;
         }
-        heard = true;
+        markVoice();
         onInterim((finalText + interim).trim(), !interim);
-        armSilence();
       };
       const finish = async (err) => {
         if (ended) return; ended = true;
-        clearTimeout(silenceT); clearTimeout(hardStop); cancelAnimationFrame(raf); an && an.disconnect();
+        cleanup();
         const rr = rec ? await rec.stop() : {};
         active = null;
-        if (err && err !== "no-speech" && err !== "aborted") return reject(Object.assign(new Error(err), { code: err, clip: rr.blob || null }));
+        if (err && err !== "no-speech" && err !== "aborted") return reject(Object.assign(new Error(err), { code: err, clip: rr.blob || null, speech }));
         const conf = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : (finalText ? 0.8 : 0);
-        resolve({ text: finalText.trim(), confidence: conf, clip: rr.blob || null, secs: rr.secs || 0 });
+        resolve({ text: finalText.trim(), confidence: conf, clip: rr.blob || null, secs: rr.secs || 0, speech: speech || Boolean(finalText.trim()) });
       };
       r.onerror = (e) => finish(e.error);
-      r.onend = () => finish();
-      active = { stop: () => { try { r.stop(); } catch (_) {} }, abort: () => { try { r.abort(); } catch (_) {} } };
-      try { r.start(); armSilence(); } catch (e) { finish("start"); }
+      // Chrome ends recognition by itself after a pause; keep listening until our own watcher decides
+      r.onend = () => { if (ended) return; const now = performance.now(); const done = now - t0 >= maxMs || (!speech && now - t0 >= noSpeechMs) || (speech && now - lastVoice >= silenceMs); if (done) finish(); else { try { r.start(); } catch (_) { finish(); } } };
+      onStop = () => { if (ended) return; r.onend = () => finish(); try { r.stop(); } catch (_) { finish(); } };
+      active = { stop: () => onStop(), abort: () => { r.onend = () => finish(); try { r.abort(); } catch (_) {} } };
+      try { r.start(); } catch (e) { finish("start"); }
     });
   }
   const stop = () => active && active.stop();
