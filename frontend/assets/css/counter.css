@@ -388,3 +388,24 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .ph-btn--danger { color: var(--sindoor-deep); }
 .ph-btn--danger.is-armed { background: var(--sindoor); border-color: var(--sindoor); color: #fff; }
 .ph-edit--name input { width: min(380px, 70vw); height: 40px; font-family: inherit; font-size: 20px; font-weight: 600; }
+
+/* Add stock prototype (Stock page) */
+.add-stock { padding: 18px var(--gutter) 20px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; background: var(--card); }
+.add-stock__h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.add-stock__p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.as-badge { display: inline-block; padding: 2px 7px; border: 1px dashed var(--sindoor-deep); color: var(--sindoor-deep); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.add-stock__opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.as-opt { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font-family: var(--f-mono); font-size: 12px; font-weight: 500; text-transform: uppercase; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.as-opt:hover, .as-opt:focus-visible { background: var(--ink); color: var(--paper); }
+.as-opt__i { font-size: 15px; line-height: 1; }
+.as-cam { display: grid; gap: 10px; }
+.as-cam video { width: 100%; max-height: 360px; background: #000; object-fit: contain; }
+.as-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.as-photo { margin: 0; display: grid; grid-template-columns: minmax(0, 220px) 1fr; gap: 16px; align-items: start; }
+.as-photo img { width: 100%; max-height: 220px; object-fit: contain; background: var(--paper-2); border: 1px solid var(--line); }
+.as-photo figcaption { display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.as-photo figcaption strong { color: var(--ink); font-size: 16px; }
+@media (max-width: 720px) {
+  .add-stock__opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .as-photo { grid-template-columns: 1fr; }
+}

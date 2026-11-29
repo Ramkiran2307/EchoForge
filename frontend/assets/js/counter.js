@@ -227,6 +227,66 @@
     return msg;
   }
   const yesNo = [{ label: "Haan", value: "yes", cls: "yes" }, { label: "Nahi", value: "no", cls: "no" }];
+  /* ---------- Add stock prototype (frontend only: the photo never leaves this device) ---------- */
+  let camStream = null;
+  const stopCam = () => { if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; } };
+  const setStockPhoto = (blob) => { if (ui.stockPhoto) URL.revokeObjectURL(ui.stockPhoto); ui.stockPhoto = blob ? URL.createObjectURL(blob) : null; };
+  function addStockCard() {
+    const t = (h, e, te, hi) => esc(T(h, e, te, hi));
+    const opt = (k, icon, label) => `<button class="as-opt" data-stock="${k}" type="button"><span class="as-opt__i" aria-hidden="true">${icon}</span><span>${label}</span></button>`;
+    return `<section class="add-stock" aria-labelledby="asTitle">
+      <div class="add-stock__h"><span class="label" id="asTitle">${t("Stock jodiye · 4 tarike", "Add stock · 4 ways", "స్టాక్ జోడించండి · 4 మార్గాలు", "स्टॉक जोड़िए · 4 तरीके")}</span><span class="as-badge">Prototype</span></div>
+      <p class="add-stock__p">${t("Bill ya shelf ki photo lijiye, ya bol kar / likh kar bataiye kya maal aaya.", "Take a photo of the bill or shelf, or say / type what stock came in.", "బిల్ లేదా షెల్ఫ్ ఫోటో తీయండి, లేదా వచ్చిన సరుకు చెప్పండి / టైప్ చేయండి.", "बिल या शेल्फ़ की फ़ोटो लीजिए, या बोलकर / लिखकर बताइए क्या माल आया।")}</p>
+      <div class="add-stock__opts">
+        ${opt("camera", "◉", t("Camera kholo", "Open camera", "కెమెరా తెరవండి", "कैमरा खोलो"))}
+        ${opt("upload", "⇧", t("Photo upload", "Upload photo", "ఫోటో అప్‌లోడ్", "फ़ोटो अपलोड"))}
+        ${opt("voice", "●", t("Bol kar", "Speak", "మాట్లాడి", "बोलकर"))}
+        ${opt("type", "⌨", t("Likh kar", "Type", "టైప్ చేసి", "लिखकर"))}
+      </div>
+      <input type="file" accept="image/*" capture="environment" hidden data-stock-file>
+      <input type="file" accept="image/*" hidden data-stock-upload>
+      ${ui.stockCam ? `<div class="as-cam"><video autoplay playsinline muted aria-label="${t("Camera", "Camera", "కెమెరా", "कैमरा")}"></video>
+        <div class="as-row"><button class="bx bx--red" data-cam-shot type="button"><span>${t("Photo lo", "Take photo", "ఫోటో తీయండి", "फ़ोटो लो")}</span></button><button class="bx" data-cam-close type="button"><span>${t("Band karo", "Close", "మూసివేయండి", "बंद करो")}</span></button></div></div>` : ""}
+      ${ui.stockPhoto ? `<figure class="as-photo"><img src="${ui.stockPhoto}" alt="${t("Stock ki photo", "Stock photo", "స్టాక్ ఫోటో", "स्टॉक की फ़ोटो")}">
+        <figcaption><span class="as-badge">${t("Jald aa raha hai", "Coming soon", "త్వరలో", "जल्द आ रहा है")}</span>
+          <strong>${t("Photo se items apne aap padhna", "Reading items from the photo automatically", "ఫోటో నుండి వస్తువులను ఆటోమేటిక్‌గా చదవడం", "फ़ोटो से आइटम अपने आप पढ़ना")}</strong>
+          <span>${t("Yeh prototype hai. Photo sirf is device par dikhti hai, kahin upload ya save nahi hoti. Abhi items bol kar ya likh kar jodiye.", "This is a prototype. The photo stays on this device only; it is not uploaded or saved. For now, add the items by speaking or typing.", "ఇది ప్రోటోటైప్. ఫోటో ఈ పరికరంలో మాత్రమే ఉంటుంది; ఎక్కడా అప్‌లోడ్ లేదా సేవ్ అవ్వదు. ప్రస్తుతానికి మాట్లాడి లేదా టైప్ చేసి జోడించండి.", "यह प्रोटोटाइप है। फ़ोटो सिर्फ़ इसी डिवाइस पर दिखती है, कहीं अपलोड या सेव नहीं होती। अभी आइटम बोलकर या लिखकर जोड़िए।")}</span>
+          <span class="as-row"><button class="bx" data-stock="voice" type="button"><span>${t("Bol kar jodiye", "Add by speaking", "మాట్లాడి జోడించండి", "बोलकर जोड़िए")}</span></button><button class="bx" data-stock="type" type="button"><span>${t("Likh kar jodiye", "Add by typing", "టైప్ చేసి జోడించండి", "लिखकर जोड़िए")}</span></button><button class="bx" data-photo-clear type="button"><span>${t("Photo hatao", "Remove photo", "ఫోటో తీసేయండి", "फ़ोटो हटाओ")}</span></button></span>
+        </figcaption></figure>` : ""}
+    </section>`;
+  }
+  function mountAddStock(root) {
+    const hint = () => T("Jaise: \"Parle-G paanch carton aaya, 48 ka carton\"", "e.g. \"Parle-G 5 cartons came, 48 per carton\"", "ఉదా: \"Parle-G 5 కార్టన్లు వచ్చాయి, కార్టన్‌కు 48\"", "जैसे: \"Parle-G पाँच कार्टन आया, 48 का कार्टन\"");
+    const pick = (input) => input.addEventListener("change", () => { const f = input.files && input.files[0]; input.value = ""; if (!f) return; if (!/^image\//.test(f.type)) return toast(T("Photo chahiye", "Please choose a photo", "ఫోటో ఎంచుకోండి", "फ़ोटो चाहिए"), f.name, "warn"); stopCam(); ui.stockCam = false; setStockPhoto(f); render(); });
+    const camInput = $("[data-stock-file]", root), upInput = $("[data-stock-upload]", root);
+    if (camInput) pick(camInput); if (upInput) pick(upInput);
+    $$("[data-stock]", root).forEach((b) => b.addEventListener("click", async () => {
+      const k = b.dataset.stock;
+      if (k === "upload") return upInput.click();
+      if (k === "camera") {
+        // live camera where the browser allows it; otherwise the phone's own camera via the file input
+        if (!navigator.mediaDevices?.getUserMedia) return camInput.click();
+        try { stopCam(); camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); ui.stockCam = true; render(); }
+        catch (_) { stopCam(); camInput.click(); }
+        return;
+      }
+      if (k === "voice") { toast(T("Boliye kya maal aaya", "Say what stock came in", "ఏ సరుకు వచ్చిందో చెప్పండి", "बोलिए क्या माल आया"), hint()); return begin(); }
+      if (k === "type") { const i = $("#typeInput"); i.placeholder = hint().replace(/^[^:]+:\s*/, ""); i.focus(); $("#typeForm").classList.add("flash"); toast(T("Neeche likhiye", "Type below", "క్రింద టైప్ చేయండి", "नीचे लिखिए"), hint()); }
+    }));
+    const video = $(".as-cam video", root);
+    if (video && camStream) { video.srcObject = camStream; video.play().catch(() => {}); }
+    $("[data-cam-close]", root)?.addEventListener("click", () => { stopCam(); ui.stockCam = false; render(); });
+    $("[data-cam-shot]", root)?.addEventListener("click", () => {
+      if (!video || !video.videoWidth) return;
+      const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext("2d").drawImage(video, 0, 0);
+      c.toBlob((blob) => { stopCam(); ui.stockCam = false; if (blob) setStockPhoto(blob); render(); }, "image/jpeg", 0.85);
+    });
+    $("[data-photo-clear]", root)?.addEventListener("click", () => { setStockPhoto(null); render(); });
+    // the camera switches off as soon as this page is left or closed
+    cleanup.push({ disconnect: () => { if (current !== "stock" || !ui.stockCam) { stopCam(); if (current !== "stock") ui.stockCam = false; } } });
+  }
+
   /* ---------- customer phone numbers (needed for AI calls and WhatsApp) ---------- */
   const fmtPhone = (p) => (p ? "+91 " + String(p).replace(/(\d{5})(\d{5})/, "$1 $2") : "");
   async function savePhone(c, phone) {
@@ -524,7 +584,7 @@
         const deadV = rows.filter((r) => r.s.tag === "dead").reduce((a, r) => a + r.it.stock * r.it.buy, 0);
         const avgM = Math.round(rows.reduce((a, r) => a + r.s.marginPct, 0) / rows.length);
         const reorder = rows.filter((r) => !r.it.daily && r.s.daysLeft <= 6 && r.s.perDay > 0).map((r) => { const need = Math.max(0, r.s.perDay * 12 - r.it.stock); const pack = r.it.pack || 1; return { ...r, qty: Math.ceil(need / pack) * pack }; });
-        return `
+        return `${addStockCard()}
         <div class="g g-4">
           <div class="kpi"><span class="label">${U(U("Stock ki keemat"))}</span><span class="kpi__v"><span class="r">₹</span>${Math.round(value).toLocaleString("en-IN")}</span><span class="kpi__d">${U(U("Kharid daam par"))}</span></div>
           <div class="kpi ${cnt.low ? "kpi--red" : ""}"><span class="label">${U(U("Kam stock"))}</span><span class="kpi__v">${cnt.low}</span><span class="kpi__d">${U(U("4 din se kam bacha"))}</span></div>
@@ -547,7 +607,7 @@
           </div>
         </div>`;
       },
-      mount(root) { $$("[data-f]", root).forEach((b) => b.addEventListener("click", () => { ui.stockFilter = b.dataset.f; render(); })); },
+      mount(root) { $$("[data-f]", root).forEach((b) => b.addEventListener("click", () => { ui.stockFilter = b.dataset.f; render(); })); mountAddStock(root); },
     },
 
     /* ---------------------------------------------------------------- CALLS */
