@@ -1083,7 +1083,7 @@
     let c = null;
     if (r.intent === "new_customer") {
       act.name = r.name;
-      if (!act.name) { const a = await ask(run, "Naam kya hai?", [], { k: U("Naya khata"), interpret: (t) => ({ value: t.replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") }) }); act.name = a.value; }
+      if (!act.name) { const a = await ask(run, "Naam kya hai?", [], { k: U("Naya khata"), interpret: (t) => { const nm = N.nameIn(t); return nm ? { value: nm } : null; } }); act.name = a.value; }
       act.phone = r.phone || await askPhone(run, act.name); act.area = r.customer.area;
       const dup = S.customers.find((x) => x.name.toLowerCase() === act.name.toLowerCase());
       return confirmAndSave(run, src, act, null, { note: dup ? `${dup.name} (${dup.area}) naam ka khata pehle se hai. Naya alag khata banega.` : null });

@@ -150,6 +150,13 @@ const PHRASES: [RegExp, string][] = [
   [/\brehne do\b|\bchhodo\b|\bchodo\b/g, " CANCEL "],
   [/\bnahi nahi\b|\bnahin nahin\b|\bnai nai\b|\bno no\b|\bgalat\b|\bsorry\b|\bi mean\b|\bmatlab\b/g, " CORRECT "],
   [/\bdouble roti\b/g, " doubleroti "],
+  // English counter speech ("Harsha took 200 on credit", "add Harsha to the khata") and Sarvam's spellings
+  [/\bkatha\b|\bkhatha\b|\bkhaata\b|\bkhata book\b/g, " khata "],
+  [/\bon credit\b|\bon udhaar\b|\bborrowed\b|\bowes\b|\bto pay\b/g, " udhaar "],
+  [/\btook\b|\btaken\b|\bbought\b|\bpurchased\b/g, " liya "],
+  [/\bpaid\b|\bgave back\b|\breturned\b|\bgave\b/g, " PAID "],
+  [/\b(add|create|open|start|make)\b(?= .*\b(khata|account)\b)/g, " naya "],
+  [/\bkholo\b|\bkhol\b|\bbanao\b|\bbana\b/g, " BANADO "],
 ];
 export function normalize(raw: string, lang?: string) {
   let t = deva(teluguToTokens(String(raw || ""), lang)).toLowerCase();
@@ -373,7 +380,7 @@ function findCustomers(toks: Token[], customers: Customer[], itemUsed: Set<numbe
 
 /** An unknown name: a capitalisable word sitting before ko / ne / ji / ka. */
 /** "Aman mujhse…", "హేమంత్ నా దగ్గర…" (naa = my): the name sits before "from me". */
-const FROM_ME = ["mujhse", "mujhe", "humse", "hamse", "mera", "mere", "meri", "naa"];
+const FROM_ME = ["mujhse", "mujhe", "humse", "hamse", "mera", "mere", "meri", "naa", "liya", "liye", "PAID", "udhaar"];
 function unknownName(toks: Token[], itemUsed: Set<number>) {
   for (let i = 0; i < toks.length - 1; i++) {
     const w = toks[i], nx = toks[i + 1];
@@ -532,6 +539,8 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   else if (say("kitna", "kitne") && say("bacha", "stock", "hai") && p.items.length) intent = "stock_query";
   else if (p.items.length === 1 && (p.amount !== null || p.items[0].explicit) && (hasTok(t, "KARDO") || say("rate", "daam", "price", "bhav", "keemat")) && !ids.length) { intent = "price"; if (p.amount === null) p.amount = p.items[0].qty; }
   else if (p.items.length && (say("aaya", "aaye", "aayi", "maal", "kharida", "kharide", "purchase", "mangaya", "stock") || (say("aa") && say("gaya", "gaye")))) intent = "stock_in";
+  // "udhaar" and "diye" together can mean credit given ("Ramesh ko 500 udhaar diye") or credit repaid: ask, never guess
+  else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length && p.amount !== null && p.payType === "udhaar" && hasTok(t, "PAID")) intent = "udhaar_or_payment";
   else if ((ids.length || p.unknown) && !p.items.length && !p.extras.length && !p.unpriced.length && (hasTok(t, "PAID") || say("mile", "mila", "jama", "wapas", "lautaye", "paid"))) intent = "payment";
   else if (p.items.length || p.extras.length || p.unpriced.length) intent = "sale";
   else if ((ids.length || p.unknown) && p.amount !== null) intent = p.payType === "udhaar" ? "udhaar" : p.payType ? "payment" : "udhaar_or_payment";
@@ -575,16 +584,20 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   return out;
 }
 
+const NAME_FILLER = new Set(["into", "in", "to", "for", "of", "the", "a", "an", "he", "she", "they", "had", "has", "have", "is", "was", "please", "my", "his", "her", "name", "naam", "mera", "uska", "iska", "liya", "liye", "PAID", "udhaar", "naya", "nayi", "new", "khata", "account", "customer", "grahak", "BANADO", "ka", "ki", "ke", "ko", "ne", "hai", "ji", "bhi", "aur", "and", "add", "create", "open"]);
 function extractName(norm: string) {
-  // "naya khata ramesh verma 9876543210 gali 4" → words after khata, before number/area
+  // "naya khata ramesh verma 9876543210 gali 4" → words after khata; "add harsha into khata" → before it
   const w = norm.split(" ");
   const k = w.findIndex((x) => ["khata", "account", "customer", "grahak"].includes(x));
-  const name = [];
-  for (let i = k + 1; i < w.length; i++) {
-    if (/^\d/.test(w[i]) || ["gali", "station", "bazaar", "mandir", "masjid", "bus", "BANADO", "phone", "number"].includes(w[i]) || UNITS[w[i]] !== undefined) break;
-    if (!STOP.has(w[i]) && w[i] === w[i].toLowerCase()) name.push(cap(w[i]));
-  }
-  return name.join(" ") || null;
+  const pick = (from: number, to: number) => {
+    const name: string[] = [];
+    for (let i = from; i < to; i++) {
+      if (/^\d/.test(w[i]) || ["gali", "station", "bazaar", "mandir", "masjid", "bus", "phone", "number"].includes(w[i]) || UNITS[w[i]] !== undefined) break;
+      if (!STOP.has(w[i]) && !NAME_FILLER.has(w[i]) && w[i] === w[i].toLowerCase() && /^[a-z]+$/.test(w[i])) name.push(cap(w[i]));
+    }
+    return name.slice(0, 3).join(" ");
+  };
+  return pick(k + 1, w.length) || (k > 0 ? pick(0, k) : "") || null;
 }
 
 /* ------------------------------------------------------------------------

@@ -89,15 +89,19 @@
       an.fftSize = 1024;
       src.connect(an);
       const buf = new Float32Array(an.fftSize);
-      let floor = null;
+      let floor = null, peak = 0;
       return {
+        /** loudest moment so far: anything above a whisper means there was sound worth transcribing */
+        heardSound: () => peak >= 0.01,
         /** true while the level is clearly above the room's own noise */
         speaking() {
           an.getFloatTimeDomainData(buf);
           let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
           const rms = Math.sqrt(sum / buf.length);
-          floor = floor == null ? rms : rms < floor ? rms : floor + (rms - floor) * 0.005;   // drops fast, rises slowly
-          return rms > Math.max(0.012, floor * 3);
+          peak = Math.max(peak, rms);
+          // start from a quiet floor, so someone talking the moment the mic opens is not learnt as "background"
+          floor = floor == null ? Math.min(rms, 0.006) : rms < floor ? rms : floor + (rms - floor) * 0.005;   // drops fast, rises slowly
+          return rms > Math.max(0.012, Math.min(floor * 3, 0.03));   // clearly loud sound always counts as speech
         },
         disconnect() { try { src.disconnect(); } catch (_) {} },
       };
@@ -132,7 +136,7 @@
       if (!SR || recordOnly) {
         // no recogniser: record only (offline / unsupported); the recording is transcribed later
         let stopped = false;
-        const stopAll = async () => { if (stopped) return; stopped = true; cleanup(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true, speech: speech || !meter }); };
+        const stopAll = async () => { if (stopped) return; stopped = true; cleanup(); const r = rec ? await rec.stop() : {}; active = null; resolve({ text: "", confidence: 0, clip: r.blob || null, secs: r.secs || 0, noStt: true, speech: speech || !meter || meter.heardSound() }); };
         onStop = stopAll;
         active = { stop: stopAll, abort: stopAll };
         return;
@@ -156,9 +160,9 @@
         cleanup();
         const rr = rec ? await rec.stop() : {};
         active = null;
-        if (err && err !== "no-speech" && err !== "aborted") return reject(Object.assign(new Error(err), { code: err, clip: rr.blob || null, speech }));
+        if (err && err !== "no-speech" && err !== "aborted") return reject(Object.assign(new Error(err), { code: err, clip: rr.blob || null, speech: speech || !meter || meter.heardSound() }));
         const conf = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : (finalText ? 0.8 : 0);
-        resolve({ text: finalText.trim(), confidence: conf, clip: rr.blob || null, secs: rr.secs || 0, speech: speech || Boolean(finalText.trim()) });
+        resolve({ text: finalText.trim(), confidence: conf, clip: rr.blob || null, secs: rr.secs || 0, speech: speech || Boolean(finalText.trim()) || !meter || meter.heardSound() });
       };
       r.onerror = (e) => finish(e.error);
       // Chrome ends recognition by itself after a pause; keep listening until our own watcher decides

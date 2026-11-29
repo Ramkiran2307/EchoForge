@@ -5,6 +5,17 @@ import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
 describe("Kirana rule parser", () => {
+  it("understands English counter speech and never takes a whole sentence as a name", () => {
+    const state = demo();
+    expect(understand("Add Harsha Into Katha He Had Took.", state)).toMatchObject({ intent: "new_customer", name: "Harsha" });
+    expect(understand("create account for Harsha", state)).toMatchObject({ intent: "new_customer", name: "Harsha" });
+    expect(understand("Harsha ka khata kholo", state)).toMatchObject({ intent: "new_customer", name: "Harsha" });
+    expect(understand("new account Harsha Vardhan", state)).toMatchObject({ intent: "new_customer", name: "Harsha Vardhan" });
+    expect(understand("Harsha took 200 on credit", state)).toMatchObject({ intent: "udhaar", amount: 200, customer: { unknown: "Harsha" } });
+    expect(understand("Ramesh paid 500", state)).toMatchObject({ intent: "payment", amount: 500 });
+    // "udhaar" + "diye" can mean either way: KathAI asks instead of guessing
+    expect(understand("Ramesh ko 500 udhaar diye", state)).toMatchObject({ intent: "udhaar_or_payment", amount: 500 });
+  });
   it("reads customer phone numbers: digits, +91, digit by digit, and never as money", () => {
     const state = demo();
     expect(understand("Ramesh ka number 98765 43210", state)).toMatchObject({ intent: "set_phone", phone: "9876543210", amount: null });
