@@ -117,6 +117,9 @@ describe("Bolna call request", () => {
     expect(await run(() => ok({ message: "upstream" }, 503))).toMatchObject({ code: "bolna_down" });
     expect(await run(() => ok({ error: 1002, message: "recipient_phone_number must be E.164" }, 400))).toMatchObject({ code: "invalid_phone", httpStatus: 400 });
     expect(await run(() => ok({ message: "bad key" }, 401))).toMatchObject({ code: "bolna_auth" });
+    // Bolna's real reply for a trial account calling an unverified number
+    expect(await run(() => ok({ message: "Trial accounts can only make calls to verified phone numbers." }, 400)))
+      .toMatchObject({ code: "bolna_trial", message: expect.stringContaining("verified in the Bolna dashboard") });
   });
 });
 

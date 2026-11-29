@@ -498,13 +498,13 @@
         </div>
         <div class="cl-grid">
           <div>
-            <div class="blk" style="padding-bottom:12px"><div class="blk__k"><span class="label">${T("Baaki wale", "With dues", "బాకీ ఉన్నవారు", "बाकी वाले")} · ${list.length}</span><button class="bx bx--red" id="callAll" type="button" ${ok.length && win ? "" : "disabled style=opacity:.5"}><span>${T("Sab ko call karo", "Call everyone", "అందరికీ కాల్ చేయండి", "सबको कॉल करो")} (${ok.length})</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button></div></div>
-            ${list.map((r) => `<div class="cl-row ${r.ok ? "" : "no"}"><span class="av" style="${avStyle(r.c.id)}">${initials(r.c.name)}</span><span class="row__t">${esc(r.c.name)}<small>${esc(r.c.area)} · ${esc(r.c.lang)} · ${r.od} ${T("din", "days", "రోజులు", "दिन")}</small></span><span class="row__a ${r.od >= 30 ? "red" : ""}">${m(r.bal)}<small class="why">${r.ok ? `${r.wk}/${S.settings.maxCallsPerWeek} ${T("is hafte", "this week", "ఈ వారం", "इस हफ़्ते")}` : esc(r.why)}</small></span>${r.ok ? `<button class="bx" data-call="${r.c.id}" type="button"><span>Call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>` : `<span></span>`}</div>`).join("")}
+            <div class="blk" style="padding-bottom:12px"><div class="blk__k"><span class="label">${T("Baaki wale", "With dues", "బాకీ ఉన్నవారు", "बाकी वाले")} · ${list.length}</span><button class="bx bx--red" id="callAll" type="button" ${ok.length && (win || !API.DEMO_MODE) ? "" : "disabled style=opacity:.5"}><span>${T("Sab ko call karo", "Call everyone", "అందరికీ కాల్ చేయండి", "सबको कॉल करो")} (${ok.length})</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button></div></div>
+            ${list.map((r) => `<div class="cl-row ${r.ok ? "" : "no"}"><span class="av" style="${avStyle(r.c.id)}">${initials(r.c.name)}</span><span class="row__t">${esc(r.c.name)}<small>${esc(r.c.area)} · ${esc(r.c.lang)} · ${r.od} ${T("din", "days", "రోజులు", "दिन")}</small></span><span class="row__a ${r.od >= 30 ? "red" : ""}">${m(r.bal)}<small class="why">${r.ok ? `${r.wk}/${S.settings.maxCallsPerWeek} ${T("is hafte", "this week", "ఈ వారం", "इस हफ़्ते")}` : esc(r.why)}</small></span>${r.ok || !API.DEMO_MODE ? `<button class="bx" data-call="${r.c.id}" type="button"><span>Call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>` : `<span></span>`}</div>`).join("")}
           </div>
           <div class="cl-screen">
             <div class="callwin" id="callwin"><div class="callwin__top"><span class="callwin__av" id="cwAv">AI</span><span class="callwin__who" id="cwWho">AI sahayak<small>${U(U("Koi call nahi chal rahi"))}</small></span><span class="callwin__rec"><i></i><span id="cwTimer">00:00</span></span></div><div class="callwin__body" id="cwBody"><div class="msg msg--ai"><span class="msg__who">AI sahayak</span><span class="msg__text">Bolo “Jinka mahine bhar se baaki hai, unko call karo” ya kisi naam ke saamne Call dabaiye.</span></div></div></div>
-            <div class="sim"><span class="label label--muted">${U(U("Customer ka jawab (simulate):"))}</span>${[["auto", "Auto"], ["date", U("Date dega")], ["part", U("Thoda abhi")], ["dispute", U("Vivaad")], ["cant", U("Nahi de sakta")], ["stop", U("Call mat karo")], ["wrong", U("Galat number")]].map(([k, l]) => `<button data-sim="${k}" class="${ui.sim === k ? "on" : ""}">${l}</button>`).join("")}</div>
-            <label class="chk"><input type="checkbox" id="callSpeak" ${ui.callSpeak ? "checked" : ""}> ${T("AI ki awaaz suniye", "Hear the AI's voice", "AI స్వరం వినండి", "AI की आवाज़ सुनिए")} (text-to-speech)</label>
+            <div class="sim" ${API.DEMO_MODE ? "" : "hidden"}><span class="label label--muted">${U(U("Customer ka jawab (simulate):"))}</span>${[["auto", "Auto"], ["date", U("Date dega")], ["part", U("Thoda abhi")], ["dispute", U("Vivaad")], ["cant", U("Nahi de sakta")], ["stop", U("Call mat karo")], ["wrong", U("Galat number")]].map(([k, l]) => `<button data-sim="${k}" class="${ui.sim === k ? "on" : ""}">${l}</button>`).join("")}</div>
+            <label class="chk" ${API.DEMO_MODE ? "" : "hidden"}><input type="checkbox" id="callSpeak" ${ui.callSpeak ? "checked" : ""}> ${T("AI ki awaaz suniye", "Hear the AI's voice", "AI స్వరం వినండి", "AI की आवाज़ सुनिए")} (text-to-speech)</label>
           </div>
         </div>
         <div class="g g-11">
@@ -1384,16 +1384,48 @@
     const w = late ? [["cant", 0.35], ["dispute", 0.2], ["part", 0.2], ["noanswer", 0.15], ["date", 0.1]] : [["date", 0.5], ["part", 0.3], ["cant", 0.15], ["stop", 0.05]];
     let x = Math.random(); for (const [k, p] of w) { if ((x -= p) <= 0) return k; } return w[0][0];
   }
+  /* A signed-in shop places a real phone call through Bolna (start-call Edge Function).
+     The result arrives later through Realtime and shows in the live Calls panel. */
+  async function bolnaCall(c) {
+    const body = $("#cwBody"), win = $("#callwin");
+    const note = (text, role = "ai") => {
+      if (!body) return;
+      const n = document.createElement("div");
+      n.className = `msg msg--${role}`;
+      n.innerHTML = `<span class="msg__who">Bolna AI</span><span class="msg__text">${esc(text)}</span>`;
+      body.appendChild(n); body.scrollTop = body.scrollHeight;
+    };
+    CALL.running = true;
+    if (body) {
+      $("#cwAv").textContent = initials(c.name);
+      $("#cwWho").innerHTML = `${esc(c.name)}<small>Real phone call · Bolna AI</small>`;
+      body.innerHTML = ""; win.classList.add("is-live");
+    }
+    note(`Starting a real call for ${c.short}…`);
+    try {
+      const started = await API.startCall(c.id);
+      note(started.test_mode
+        ? `Test mode: Bolna is calling YOUR number (set in BOLNA_TEST_PHONE) on behalf of ${c.short}. Pick up your phone.`
+        : `Bolna is calling ${c.short} now.`);
+      note("When the call ends, the summary appears under Completed above.");
+      toast(started.test_mode ? "Test call started" : "Call started", started.test_mode ? "Your phone will ring in a few seconds." : `Calling ${c.short}.`);
+      loadLive();
+      return "started";
+    } catch (error) {
+      note("Call not started: " + (error.message || "Try again."), "cust");
+      toast("Call not started", error.message || "Try again.", "warn");
+      return null;
+    } finally {
+      if (win) win.classList.remove("is-live");
+      CALL.running = false;
+    }
+  }
   async function runCall(c) {
+    if (!API.DEMO_MODE) return bolnaCall(c);
     const body = $("#cwBody"), win = $("#callwin");
     if (!body) return;
     const bal = D.balance(S, c.id);
     let remoteCall;
-    if (!API.DEMO_MODE) {
-      CALL.running = true;
-      try { remoteCall = await API.runCall(c.id, ui.sim === "auto" ? undefined : ui.sim); }
-      catch (error) { CALL.running = false; apiError(error); return; }
-    }
     const outcome = remoteCall?.outcome ?? pickOutcome(c);
     const d1 = new Date(Date.now() + 7 * D.DAY), d2 = new Date(Date.now() + 14 * D.DAY);
     const half = Math.max(100, Math.round(bal / 2 / 50) * 50);
@@ -1446,6 +1478,7 @@
     return outcome;
   }
   function canCall(c, quiet) {
+    if (!API.DEMO_MODE) return true;
     if (!callingNow()) { if (!quiet) toast("Call ka samay nahi", `Calls sirf ${S.settings.callStart}–${S.settings.callEnd} baje. Demo ke liye Calls page par toggle on kijiye.`, "warn"); return false; }
     const row = D.callList(S).find((r) => r.c.id === c.id);
     if (!row || !row.ok) { if (!quiet) toast("Call nahi hogi", row ? row.why : "Kuch baaki nahi", "warn"); return false; }
@@ -1460,7 +1493,7 @@
   }
   async function callBatch() {
     if (CALL.running) return;
-    if (!callingNow()) return canCall({ id: "" });
+    if (API.DEMO_MODE && !callingNow()) return canCall({ id: "" });
     const list = D.callList(S).filter((r) => r.ok);
     for (const r of list) { if (current !== "calls") break; await runCall(r.c); await sleep(900); }
     refresh();
@@ -1469,7 +1502,7 @@
     if (r.scope === "due") {
       const list = D.callList(S).filter((x) => x.ok);
       if (!list.length) { add(`<div class="vs-done grey"><span class="chk2">📞</span><span>${L("Abhi kisi ko call nahi karni.")}</span></div>`); await say("Abhi kisi ko call nahi karni."); return finishRun(run); }
-      if (!callingNow()) { const msg = T(`Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`, `It's outside calling hours. Calls happen only between ${S.settings.callStart}:00 and ${S.settings.callEnd}:00.`, `ఇప్పుడు కాల్ చేసే సమయం కాదు. కాల్స్ ${S.settings.callStart} నుండి ${S.settings.callEnd} గంటల మధ్యే చేస్తాము.`, `अभी कॉल का समय नहीं। कॉल ${S.settings.callStart} से ${S.settings.callEnd} बजे तक ही होती हैं।`); add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
+      if (API.DEMO_MODE && !callingNow()) { const msg = T(`Abhi call ka samay nahi. Calls ${S.settings.callStart} se ${S.settings.callEnd} baje tak hi hoti hain.`, `It's outside calling hours. Calls happen only between ${S.settings.callStart}:00 and ${S.settings.callEnd}:00.`, `ఇప్పుడు కాల్ చేసే సమయం కాదు. కాల్స్ ${S.settings.callStart} నుండి ${S.settings.callEnd} గంటల మధ్యే చేస్తాము.`, `अभी कॉल का समय नहीं। कॉल ${S.settings.callStart} से ${S.settings.callEnd} बजे तक ही होती हैं।`); add(`<div class="vs-done grey"><span class="chk2">🕗</span><span>${esc(msg)}</span></div>`); await say(msg); return finishRun(run, 2600); }
       const a = await ask(run, T(`${list.length} ${list.length === 1 ? "vyakti hai" : "log hain"}. Call laga doon?`, `${list.length} ${list.length === 1 ? "customer" : "customers"} to call. Start the calls?`, `${list.length} మందికి కాల్ చేయాలి. కాల్స్ మొదలుపెట్టాలా?`, `${list.length} ${list.length === 1 ? "व्यक्ति है" : "लोग हैं"}। कॉल लगा दूँ?`), yesNo, { k: "AI calls", interpret: yn, note: list.map((x) => `${x.c.short} ${m(x.bal)}`).join(" · ") });
       if (a.value !== "yes") return cancelAll("Theek hai, abhi nahi.");
       finishRun(run, 600); location.hash = "#calls"; await sleep(400); callBatch(); return;
