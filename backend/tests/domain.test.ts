@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, balance, entryWarnings, overdueDays, passport } from "../lib/ledger.ts";
-import { understand } from "../lib/nlu-rules.ts";
+import { applyAction, balance, entryWarnings, eveningSummary, morningPlan, overdueDays, passport } from "../lib/ledger.ts";
+import { answer, understand } from "../lib/nlu-rules.ts";
 import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
@@ -97,5 +97,43 @@ describe("amounts spoken with the item (₹100 ka namak)", () => {
     expect(plan.entry.items).toContainEqual({ name: "Tata Salt", qty: 1, price: 100 });
     expect(plan.itemUpdates).toEqual([{ id: "atta", stock: state.items.find((i) => i.id === "atta")!.stock - 2 }]);
     expect(() => applyAction(state, { intent: "sale", items: [], extras: [], customerId: "c1", payType: "udhaar" })).toThrow(/at least one/);
+  });
+});
+
+describe("Telugu speech and compound numbers", () => {
+  it("adds a smaller number after a multiplier and reads a bare 'sau' as 100", () => {
+    const state = demo();
+    expect(understand("Pappu ko do sau pachaas udhaar", state)).toMatchObject({ amount: 250 });
+    expect(understand("Pappu ko 2 sau 50 udhaar", state)).toMatchObject({ amount: 250 });
+    expect(understand("sau rupaye ka namak", state).extras).toEqual([{ name: "Namak", amount: 100, replaced: false }]);
+    expect(understand("Pappu ko teen hazaar paanch sau udhaar", state)).toMatchObject({ amount: 3500 });
+  });
+
+  it("understands Telugu script and romanised Telugu for credit, payment and item amounts", () => {
+    const state = demo();
+    const ramesh = state.customers.find((c) => c.name.startsWith("Ramesh"))!.id;
+    expect(understand("రమేష్ కి మూడు వందల అప్పు రాయి", state)).toMatchObject({ intent: "udhaar", amount: 300, customer: { ids: [ramesh] } });
+    expect(understand("రమేష్ గారు రెండు వందల యాభై రూపాయలు ఇచ్చారు", state)).toMatchObject({ intent: "payment", amount: 250, customer: { ids: [ramesh] } });
+    expect(understand("వంద రూపాయల ఉప్పు", state).extras).toEqual([{ name: "Uppu", amount: 100, replaced: false }]);
+    const teluguShop = { ...state, settings: { ...state.settings, lang: "te-IN" } };
+    expect(understand("Ramesh ki iravai aidu appu raayi", teluguShop)).toMatchObject({ intent: "udhaar", amount: 25, customer: { ids: [ramesh] } });
+    // Sarvam's real transcript glues "appu" and "raayi" and hyphenates the name
+    expect(understand("Ramesh-కి ₹300 అప్పురాయి.", state)).toMatchObject({ intent: "udhaar", amount: 300, customer: { ids: [ramesh] } });
+    expect(understand("రమేష్‌కి ₹300 అప్పు రాయి", state)).toMatchObject({ intent: "udhaar", amount: 300, customer: { ids: [ramesh] } });
+  });
+
+  it("answers yes and no in Telugu, and leaves Hindi shops' Latin words alone", () => {
+    expect(answer("అవును").kind).toBe("yes");
+    expect(answer("sare", "te-IN").kind).toBe("yes");
+    expect(answer("వద్దు").kind).toBe("no");
+    expect(answer("కాదు").kind).toBe("no");
+    expect(answer("sare")).toMatchObject({ kind: "other" });
+  });
+
+  it("writes the morning plan and evening summary in Telugu script for Telugu shops", () => {
+    const state = demo();
+    state.settings.reply = "telugu";
+    expect(morningPlan(state, now).text).toMatch(/[\u0C00-\u0C7F]/);
+    expect(eveningSummary(state, now).text).toContain("మొత్తం బాకీ");
   });
 });

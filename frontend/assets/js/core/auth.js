@@ -87,7 +87,14 @@
     let s = null;
     if (configured() && !ephemeralEnded()) {
       const { data } = await (await K.api.authClient()).auth.getSession();
-      s = data.session ? await fromSupabase(data.session.user).catch(() => null) : null;
+      if (data.session) {
+        try { s = await fromSupabase(data.session.user); }
+        catch (error) {
+          // Signed in, but the shop server hiccuped. Open the Counter (it syncs when the server answers)
+          // instead of sending a signed-in shopkeeper back to the login page.
+          if (error.code !== "unauthorized") { clearTimeout(safety); return reveal(); }
+        }
+      }
     } else s = session();
     clearTimeout(safety);
     if (s && s.shop) return reveal();
@@ -119,10 +126,21 @@
 
   /* --------------------------------------------------------- supabase mode */
   const sb = () => K.api.authClient();
+  /* The shop record, retried a few times: a cold server or one dropped request should not look like
+     "signed out". An invalid session (401 after a refresh attempt) is not retried. */
+  async function shopState() {
+    for (let attempt = 0; ; attempt++) {
+      try { return await K.api.state(); }
+      catch (error) {
+        if (error.code === "unauthorized" || attempt >= 2) throw error;
+        await wait(error.status === 429 ? 2000 : 500 * (attempt + 1));
+      }
+    }
+  }
   async function fromSupabase(user) {
     if (!user) return null;
     try { sessionStorage.removeItem(DEMO_KEY); } catch {}
-    const state = await K.api.state();
+    const state = await shopState();
     const shop = state.store.owner || state.store.name !== "My Shop" ? { ...state.store, lang: state.settings.lang } : null;
     realProfile = { user: {
       id: user.id, method: user.phone ? "phone" : "google",
@@ -131,8 +149,25 @@
     }, shop };
     return realProfile;
   }
+  /* Google (or Supabase) sends errors back in the URL, e.g. ?error=access_denied&error_description=… */
+  function redirectError() {
+    const query = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const code = query.get("error") || hash.get("error");
+    if (!code) return null;
+    const description = query.get("error_description") || hash.get("error_description") || "";
+    ["error", "error_code", "error_description"].forEach((key) => query.delete(key));
+    const clean = location.pathname + (query.toString() ? "?" + query : "");
+    try { history.replaceState(null, "", clean); } catch {}
+    return code === "access_denied" && !/provider/i.test(description)
+      ? "Google sign-in was cancelled. Try again when you are ready."
+      : "Google sign-in did not finish" + (description ? " (" + description.replace(/\+/g, " ") + ")" : "") + ". Try again.";
+  }
+  const phoneOff = () => fail("phone_unavailable", "Mobile number login is coming soon. Please continue with Google for now.");
+
   const supa = {
     async sendOtp(phone) {
+      if (!K.api.providers.phone) phoneOff();
       if (!validPhone(phone)) fail("invalid_phone", "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.");
       const { error } = await (await sb()).auth.signInWithOtp({ phone: "+91" + phone });
       if (error) fail(error.status === 429 ? "rate_limited" : "send_failed", error.status === 429 ? "Too many codes requested. Wait a minute and try again." : "We could not send the code. Try again.");
@@ -144,19 +179,42 @@
       return fromSupabase(data.user);
     },
     async google(next) {
+      if (!navigator.onLine) fail("offline", "You are offline. Connect to the internet to continue with Google.");
       const redirectTo = location.origin + "/login?next=" + encodeURIComponent(next || "counter");
       const { error } = await (await sb()).auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
-      if (error) fail("google_failed", "Google sign-in could not start. Try again.");
+      if (error) fail("google_failed", /provider is not enabled/i.test(error.message)
+        ? "Google sign-in is not switched on for this shop yet."
+        : "Google sign-in could not start. Try again.");
       return null; // the browser leaves for Google and comes back to /login
     },
     async finishRedirect() {
+      const problem = redirectError();
       const { data } = await (await sb()).auth.getSession();
-      return data.session ? fromSupabase(data.session.user) : null;
+      if (problem && !data.session) fail("google_failed", problem);
+      if (!data.session) return null;
+      try { return await fromSupabase(data.session.user); }
+      catch (error) {
+        if (error.code === "unauthorized") { await K.api.signOut().catch(() => {}); fail("expired", "Your sign-in expired. Continue with Google again."); }
+        fail("server_unreachable", "You are signed in, but the shop server did not answer. Check your internet and reload the page.");
+      }
     },
     async signOut() { await K.api.signOut(); realProfile = null; await demo.signOut(); },
   };
 
-  async function implementation() { await K.api?.init(); return configured() ? supa : demo; }
+  /* Server unreachable is not "no Supabase": never fall back to the fake demo sign-in in that case. */
+  const unreachable = {
+    sendOtp: async () => fail("server_unreachable", "Could not reach KathAI sign-in. Check your internet and try again."),
+    verifyOtp: async () => fail("server_unreachable", "Could not reach KathAI sign-in. Check your internet and try again."),
+    google: async () => fail("server_unreachable", "Could not reach KathAI sign-in. Check your internet and try again."),
+    finishRedirect: async () => null,
+    signOut: () => demo.signOut(),
+  };
+
+  async function implementation() {
+    await K.api?.init();
+    if (configured()) return supa;
+    return K.api?.unreachable ? unreachable : demo;
+  }
 
   async function saveShop(shop) {
     const s = session();
@@ -165,11 +223,12 @@
       name: String(shop.name || "").trim().slice(0, 60),
       owner: String(shop.owner || "").trim().slice(0, 60),
       area: String(shop.area || "").trim().slice(0, 60),
-      lang: ["hi-IN", "en-IN", "hinglish"].includes(shop.lang) ? shop.lang : "hinglish",
+      lang: ["hi-IN", "en-IN", "te-IN", "hinglish"].includes(shop.lang) ? shop.lang : "hinglish",
     };
     if (configured()) {
-      const lang = clean.lang === "hi-IN" ? "hi-IN" : "en-IN";
-      await K.api.patchShop({ name: clean.name, owner: clean.owner, area: clean.area, settings: { lang, reply: clean.lang === "en-IN" ? "english" : "hinglish" } });
+      const lang = ["hi-IN", "te-IN"].includes(clean.lang) ? clean.lang : "en-IN";
+      const reply = clean.lang === "en-IN" ? "english" : clean.lang === "te-IN" ? "telugu" : "hinglish";
+      await K.api.patchShop({ name: clean.name, owner: clean.owner, area: clean.area, settings: { lang, reply } });
       s.shop = clean;
       return s;
     }
@@ -205,7 +264,9 @@
   }
 
   K.auth = {
-    get mode() { return configured() ? "supabase" : "demo"; },
+    get mode() { return configured() ? "supabase" : K.api?.unreachable ? "unreachable" : "demo"; },
+    /* Phone OTP works in the local demo, and in Supabase once its Phone provider is switched on. */
+    get phoneEnabled() { return configured() ? Boolean(K.api.providers.phone) : !K.api?.unreachable; },
     get DEMO_CODE() { return configured() ? null : DEMO_CODE; },
     session, saveShop, validPhone, maskPhone, prettyPhone, requireSession, isDemo, wireLinks, hold, guard, setRemember,
     sendOtp: async (p) => (await implementation()).sendOtp(p),

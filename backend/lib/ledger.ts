@@ -167,6 +167,11 @@ export function morningPlan(state: State, now = Date.now()) {
   const calls = callList(state, now).filter((row) => row.ok);
   const low = state.items.map((it) => ({ it, s: itemStats(state, it.id, now) })).filter((row) => row.s.low)
     .sort((a, b) => a.s.daysLeft - b.s.daysLeft);
+  if (state.settings.reply === "telugu") {
+    const text = calls.length ? "ఈ రోజు " + calls.length + " మందికి కాల్ చేయాలి" : "ఈ రోజు ఎవరికీ కాల్ చేయనవసరం లేదు";
+    const stock = low.slice(0, 2).map(({ it, s }) => it.name.replace(/ \d.*$/, "") + " ఇంకా " + Math.max(0, Math.floor(s.daysLeft)) + " రోజులకే ఉంది");
+    return { text: text + (stock.length ? ", మరియు " + stock.join(", ") : "") + ".", calls, low };
+  }
   const text = calls.length
     ? "Aaj " + calls.length + (calls.length === 1 ? " vyakti" : " logon") + " ko call karni hai"
     : "Aaj kisi ko call nahi karni";
@@ -176,6 +181,10 @@ export function morningPlan(state: State, now = Date.now()) {
 
 export function eveningSummary(state: State, now = Date.now()) {
   const t = today(state, now);
+  if (state.settings.reply === "telugu") {
+    return { text: "ఈ రోజు " + money(t.sales) + " అమ్మకాలు జరిగాయి. " + money(t.udhaar) + " అప్పు ఇచ్చారు, " +
+      money(t.collected) + " తిరిగి వచ్చింది. మొత్తం బాకీ " + money(outstanding(state)) + ".", t };
+  }
   return { text: "Aaj " + money(t.sales) + " ki bikri hui. " + money(t.udhaar) + " udhaar gaya, " +
     money(t.collected) + " wapas aaya. Kul baaki " + money(outstanding(state)) + ".", t };
 }
