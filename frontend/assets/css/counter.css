@@ -277,6 +277,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .vs-ask.warn { background: var(--sindoor); color: var(--cream); }
 .vs-ask.warn .label { color: rgba(242,239,232,0.85); }
 .vs-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.vs-field { display: flex; flex-wrap: wrap; gap: 8px; }
+.vs-field input { flex: 1 1 180px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--ink); background: var(--card); color: var(--ink); font-family: var(--f-mono); font-size: 15px; letter-spacing: 0.02em; }
+.vs-field input:focus { outline: 2px solid var(--sindoor); outline-offset: 1px; }
+.vs-field input[aria-invalid="true"] { border-color: var(--sindoor); outline-color: var(--sindoor); }
+.vs-field button { height: 40px; padding: 0 16px; border: 1px solid var(--leaf); background: var(--leaf); color: #fff; font-family: var(--f-mono); font-weight: 500; font-size: 12px; text-transform: uppercase; }
+.vs-field input:disabled, .vs-field button:disabled { opacity: 0.55; }
 .vs-opts button { height: 40px; padding: 0 14px; border: 1px solid var(--ink); font-family: var(--f-mono); font-weight: 500; font-size: 12px; text-transform: uppercase; background: var(--card); color: var(--ink); transition: background 0.25s, color 0.25s; }
 .vs-opts button:hover { background: var(--ink); color: var(--cream); }
 .vs-opts button.yes { background: var(--leaf); border-color: var(--leaf); color: #fff; }

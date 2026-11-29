@@ -240,6 +240,10 @@
       k: "Phone",
       note: T("AI call aur WhatsApp ke liye. Bol kar ya likh kar bataiye.", "For AI calls and WhatsApp. Say it or type it.", "AI కాల్ మరియు WhatsApp కోసం. చెప్పండి లేదా టైప్ చేయండి.", "AI कॉल और WhatsApp के लिए। बोलकर या लिखकर बताइए।"),
       interpret: (t) => { const p = N.phoneIn(t); if (p) return { value: p }; return /baad|later|skip|nahi|nahin|\bno\b|తర్వాత|వద్దు|बाद|नहीं/i.test(t) ? { value: "skip" } : null; },
+      field: {
+        type: "tel", inputmode: "tel", autocomplete: "tel", maxlength: 16, placeholder: "98765 43210", label: T("Phone number", "Phone number", "ఫోన్ నంబర్", "फ़ोन नंबर"),
+        error: [T("Number sahi nahi", "Not a valid number", "నంబర్ సరిగా లేదు", "नंबर सही नहीं"), T("10 ankon ka mobile number likhiye (6, 7, 8 ya 9 se shuru).", "Type a 10-digit mobile number starting with 6, 7, 8 or 9.", "6, 7, 8 లేదా 9 తో మొదలయ్యే 10 అంకెల నంబర్ టైప్ చేయండి.", "10 अंकों का मोबाइल नंबर लिखिए (6, 7, 8 या 9 से शुरू)।")],
+      },
     });
     return a.value === "skip" ? null : a.value;
   }
@@ -911,16 +915,30 @@
   }
 
   /** Ask a question: buttons, voice answer, or typed answer — whichever comes first. */
-  function ask(run, q, opts, { k = "Sawaal", warn = false, interpret, note } = {}) {
+  function ask(run, q, opts, { k = "Sawaal", warn = false, interpret, note, field = null } = {}) {
     q = L(q);
     k = (HI() ? HI_LABELS[k] : TE() ? TE_LABELS[k] || EN_LABELS[k] : EN() && EN_LABELS[k]) || k;
     return new Promise(async (resolve, reject) => {
-      const box = add(`<div class="vs-ask ${warn ? "warn" : ""}"><span class="label">${esc(k)}</span><q>${esc(q)}</q>${note ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:13.5px;opacity:.8">${esc(note)}</span>` : ""}<div class="vs-opts">${opts.map((o, i) => `<button type="button" data-i="${i}" class="${o.cls || ""}">${esc(button(o.label))}</button>`).join("")}</div></div>`);
+      const box = add(`<div class="vs-ask ${warn ? "warn" : ""}"><span class="label">${esc(k)}</span><q>${esc(q)}</q>${note ? `<span class="label" style="text-transform:none;letter-spacing:0;font-family:var(--f-sans);font-size:13.5px;opacity:.8">${esc(note)}</span>` : ""}${field ? `<form class="vs-field" novalidate><input type="${field.type || "text"}" inputmode="${field.inputmode || "text"}" autocomplete="${field.autocomplete || "off"}" maxlength="${field.maxlength || 40}" placeholder="${esc(field.placeholder || "")}" aria-label="${esc(field.label || q)}"><button type="submit">${esc(field.submit || U("Save"))}</button></form>` : ""}<div class="vs-opts">${opts.map((o, i) => `<button type="button" data-i="${i}" class="${o.cls || ""}">${esc(button(o.label))}</button>`).join("")}</div></div>`);
       setState(k);
       let done = false;
-      const finish = (v) => { if (done) return; done = true; VC.finish = null; VC.interpret = null; VO.abort(); if (!API.DEMO_MODE) { speechRequest?.abort(); VO.hush(); } $$("button", box).forEach((b) => (b.disabled = true)); resolve(v); };
+      const finish = (v) => { if (done) return; done = true; VC.finish = null; VC.interpret = null; VO.abort(); if (!API.DEMO_MODE) { speechRequest?.abort(); VO.hush(); } $$("button, input", box).forEach((b) => (b.disabled = true)); resolve(v); };
       VC.finish = finish; VC.interpret = interpret;
-      $$("button", box).forEach((b) => b.addEventListener("click", () => finish({ ...opts[b.dataset.i], via: "button" })));
+      $$(".vs-opts button", box).forEach((b) => b.addEventListener("click", () => finish({ ...opts[b.dataset.i], via: "button" })));
+      const form = $(".vs-field", box);
+      if (form) {
+        const input = $("input", form);
+        form.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const typed = input.value.trim();
+          const v = typed ? interpret(typed) : null;
+          if (v && v.value !== "skip") return finish({ ...v, via: "typed", text: typed });
+          input.setAttribute("aria-invalid", "true"); input.focus();
+          if (field.error) toast(field.error[0], field.error[1], "warn");
+        });
+        input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+        if (!VC.voiceMode) setTimeout(() => { if (!done) input.focus(); }, 60);   // typing flow: the cursor waits in the box
+      }
       try {
         VO.chime("ask");
         await say(q);
