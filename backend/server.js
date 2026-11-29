@@ -8,6 +8,9 @@ import { entries } from "./lib/routes/entries.ts";
 import { calls, outbox } from "./lib/routes/outreach.ts";
 import { state, summary, passport, shop, sessionConfig } from "./lib/routes/shop.ts";
 import { razorpayWebhook } from "./lib/routes/payments.ts";
+import voiceTranscribe from "./api/voice/transcribe.mjs";
+import voiceInterpret from "./api/voice/interpret.mjs";
+import voiceSpeak from "./api/voice/speak.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(ROOT, "../frontend");   // the static website lives next to the backend
@@ -15,6 +18,7 @@ const envFile = path.join(ROOT, ".env.local");
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 const PORT = Number(process.env.PORT ?? 5173);
+const HOST = process.env.HOST || "127.0.0.1";
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -25,6 +29,7 @@ const routes = new Map(Object.entries({
   "/api/stt": stt, "/api/understand": interpret, "/api/tts": tts, "/api/entries": entries,
   "/api/calls/run": calls, "/api/outbox": outbox, "/api/webhooks/razorpay": razorpayWebhook, "/api/state": state, "/api/summary": summary,
   "/api/passport": passport, "/api/shop": shop, "/api/session-config": sessionConfig,
+  "/api/voice/transcribe": voiceTranscribe, "/api/voice/interpret": voiceInterpret, "/api/voice/speak": voiceSpeak,
 }));
 
 http.createServer((req, res) => {
@@ -65,6 +70,6 @@ http.createServer((req, res) => {
     });
     res.end(req.method === "HEAD" ? undefined : data);
   });
-}).listen(PORT, "127.0.0.1", function () {
-  console.log("KathAI running at http://127.0.0.1:" + this.address().port);
+}).listen(PORT, HOST, function () {
+  console.log(`KathAI listening on ${HOST}:${this.address().port}`);
 });

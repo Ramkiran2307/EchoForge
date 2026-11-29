@@ -10,6 +10,18 @@ docs/       the backend brief
 
 All money maths runs in code (`frontend/assets/js/core/data.js` in the browser, `backend/lib/ledger.ts` on the server), never in the language model.
 
+## Run with Docker Compose
+
+From the repository root, with Docker running:
+
+```sh
+docker compose up --build
+```
+
+Open [KathAI](http://localhost:5173) or the [Counter demo](http://localhost:5173/counter.html?demo). The app starts without an environment file or credentials. The Counter demo uses sample data in the browser.
+
+For a connected shop, copy the root `.env.example` to `.env.local` and fill in the settings for your configured providers. See [backend setup](backend/BACKEND.md) for Supabase and voice configuration. Stop the containers with `docker compose down`.
+
 ## Run it on your computer
 
 Needs Node.js 24.
