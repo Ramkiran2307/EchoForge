@@ -660,7 +660,9 @@
       html() {
         const P = D.passport(S);
         const off = 289 * (1 - P.score / 100);
-        const spark = P.series.map((r, i) => `${i ? "L" : "M"}${((i / (P.series.length - 1)) * 200).toFixed(1)},${(32 - ((r.sales - 5000) / 5500) * 30).toFixed(1)}`).join(" ");
+        // the small sales line scales to this shop's own sales (not to the demo's numbers)
+        const sMax = Math.max(1, ...P.series.map((r) => r.sales));
+        const spark = P.series.map((r, i) => `${i ? "L" : "M"}${((i / (P.series.length - 1)) * 200).toFixed(1)},${(32 - (r.sales / sMax) * 30).toFixed(1)}`).join(" ");
         const SUBS = [["consistency", U("Bikri ki niyamitata"), 20], ["records", U("Roz ka hisaab"), 20], ["recovery", U("Udhaar wapsi"), 25], ["margin", "Margin", 10], ["stock", U("Stock ki sehat"), 10], ["risk", U("Late payers ka risk"), 15]];
         return `
         <div class="pp-grid">
@@ -691,6 +693,7 @@
               <div class="fact"><span class="label label--muted">Late payers</span><b>${P.late}</b></div>
             </div>
             <div class="blk"><div class="blk__k"><span class="label">${U(U("Roz ki bikri · 40 din"))}</span></div><div class="chart" id="ppChart" style="height:180px"></div>
+              ${P.daysRecorded < 7 ? `<p class="body" style="font-size:14px">${T(`Abhi ${P.daysRecorded} din ka record hai. Roz entry kijiye, score apne aap pakka hota jayega (40 din tak).`, `${P.daysRecorded} days of records so far. Record daily and the score firms up by itself (up to 40 days).`, `ఇప్పటివరకు ${P.daysRecorded} రోజుల రికార్డు. రోజూ ఎంట్రీ చేయండి, స్కోర్ దానంతట అదే స్థిరపడుతుంది (40 రోజుల వరకు).`, `अभी ${P.daysRecorded} दिन का रिकॉर्ड है। रोज़ एंट्री कीजिए, स्कोर अपने आप पक्का होता जाएगा (40 दिन तक)।`)}</p>` : ""}
               <p class="body" style="font-size:14px">${U(U("Yeh card sirf tab bank tak jaata hai jab aap share karein. Customer ke phone number kabhi nahi dikhte."))}</p></div>
           </div>
         </div>`;

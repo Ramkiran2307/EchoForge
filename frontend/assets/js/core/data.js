@@ -273,14 +273,17 @@
 
   /** Lending Passport: every number is derived from the ledger. */
   function passport(state, now = Date.now()) {
-    const s = daySeries(state, 40, now).slice(0, 39); // full days only
-    const sales = s.map((r) => r.sales);
-    const avg = sales.reduce((a, b) => a + b, 0) / sales.length;
-    const sd = Math.sqrt(sales.reduce((a, b) => a + (b - avg) ** 2, 0) / sales.length);
-    const cv = avg ? sd / avg : 0;
-    const daysRecorded = s.filter((r) => r.sales > 0).length;
-    const given = s.reduce((a, r) => a + r.udhaar, 0);
-    const got = s.reduce((a, r) => a + r.collected, 0);
+    const all = daySeries(state, 40, now);          // last 40 days, today included
+    const s = all.slice(0, 39);                         // full days only: used for consistency (a half day is not a dip)
+    const fullSales = s.map((r) => r.sales);
+    const fullAvg = fullSales.reduce((a, b) => a + b, 0) / fullSales.length;
+    const sd = Math.sqrt(fullSales.reduce((a, b) => a + (b - fullAvg) ** 2, 0) / fullSales.length);
+    const cv = fullAvg ? sd / fullAvg : 0;
+    const daysRecorded = all.filter((r) => r.sales || r.udhaar || r.collected).length;   // any entry that day
+    const total = all.reduce((a, r) => a + r.sales, 0);
+    const avg = daysRecorded ? total / daysRecorded : 0;                                 // per day with entries
+    const given = all.reduce((a, r) => a + r.udhaar, 0);
+    const got = all.reduce((a, r) => a + r.collected, 0);
     const recovery = given ? Math.min(1, got / given) : 1;
     let cogs = 0, rev = 0;
     live(state).forEach((e) => {
@@ -296,16 +299,17 @@
     const late = state.customers.filter((c) => overdueDays(state, c.id, now) >= 30 && balance(state, c.id) > 0).length;
 
     const scores = {
-      consistency: avg ? Math.round(Math.max(0, 1 - cv * 2) * 100) : 0,
-      records: Math.round((daysRecorded / 39) * 100),
+      consistency: fullAvg ? Math.round(Math.max(0, 1 - cv * 2) * 100) : 0,
+      records: Math.round((daysRecorded / 40) * 100),
       recovery: Math.round(recovery * 100),
       margin: Math.round(Math.min(1, margin / 0.12) * 100),
       stock: Math.round(Math.max(0, Math.min(1, turnover / 2.5) - deadValue / Math.max(1, stockValue)) * 100),
       risk: Math.round(Math.max(0, 1 - late / Math.max(1, state.customers.length) * 2) * 100),
     };
     const W = { consistency: 0.2, records: 0.2, recovery: 0.25, margin: 0.1, stock: 0.1, risk: 0.15 };
+    if (!daysRecorded) Object.keys(scores).forEach((k) => { scores[k] = 0; });   // nothing recorded yet: no free points
     const score = Math.round(Object.keys(W).reduce((a, k) => a + scores[k] * W[k], 0));
-    return { avg, total: sales.reduce((a, b) => a + b, 0), cv, daysRecorded, recovery, margin, turnover, deadValue, stockValue, voiceProof, entries, late, scores, score, series: s };
+    return { avg, total, cv, daysRecorded, recovery, margin, turnover, deadValue, stockValue, voiceProof, entries, late, scores, score, series: all };
   }
 
   /** Morning plan + evening summary, as speakable sentences. */

@@ -121,12 +121,15 @@ export function callList(state: State, now = Date.now()) {
 }
 
 export function passport(state: State, now = Date.now()) {
-  const series = daySeries(state, 40, now).slice(0, 39);
+  const series = daySeries(state, 40, now);            // last 40 days, today included
+  const full = series.slice(0, 39);                     // full days only: used for consistency
+  const fullTotal = full.reduce((sum, row) => sum + paise(row.sales), 0);
+  const fullAvg = fullTotal / full.length;
+  const deviation = Math.sqrt(full.reduce((sum, row) => sum + (paise(row.sales) - fullAvg) ** 2, 0) / full.length);
+  const cv = fullAvg ? deviation / fullAvg : 0;
+  const daysRecorded = series.filter((row) => row.sales || row.udhaar || row.collected).length;   // any entry that day
   const total = series.reduce((sum, row) => sum + paise(row.sales), 0);
-  const avg = total / series.length;
-  const deviation = Math.sqrt(series.reduce((sum, row) => sum + (paise(row.sales) - avg) ** 2, 0) / series.length);
-  const cv = avg ? deviation / avg : 0;
-  const daysRecorded = series.filter((row) => row.sales > 0).length;
+  const avg = daysRecorded ? total / daysRecorded : 0;                                           // per day with entries
   const given = series.reduce((sum, row) => sum + paise(row.udhaar), 0);
   const got = series.reduce((sum, row) => sum + paise(row.collected), 0);
   const recovery = given ? Math.min(1, got / given) : 1;
@@ -148,13 +151,14 @@ export function passport(state: State, now = Date.now()) {
     .reduce((sum, item) => sum + stockPaise(item), 0);
   const late = state.customers.filter((customer) => balance(state, customer.id) > 0 && overdueDays(state, customer.id, now) >= 30).length;
   const scores = {
-    consistency: avg ? Math.round(Math.max(0, 1 - cv * 2) * 100) : 0,
-    records: Math.round(daysRecorded / 39 * 100),
+    consistency: fullAvg ? Math.round(Math.max(0, 1 - cv * 2) * 100) : 0,
+    records: Math.round(daysRecorded / 40 * 100),
     recovery: Math.round(recovery * 100),
     margin: Math.round(Math.min(1, margin / 0.12) * 100),
     stock: Math.round(Math.max(0, Math.min(1, turnover / 2.5) - deadValue / Math.max(100, stockValue)) * 100),
     risk: state.customers.length ? Math.round(Math.max(0, 1 - late / state.customers.length * 2) * 100) : 100,
   };
+  if (!daysRecorded) (Object.keys(scores) as (keyof typeof scores)[]).forEach((key) => { scores[key] = 0; });   // nothing recorded: no free points
   const score = Math.round(scores.consistency * .2 + scores.records * .2 + scores.recovery * .25 +
     scores.margin * .1 + scores.stock * .1 + scores.risk * .15);
   return {

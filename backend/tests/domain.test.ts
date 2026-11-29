@@ -4,6 +4,22 @@ import { answer, understand } from "../lib/nlu-rules.ts";
 import type { Entry } from "../lib/types.ts";
 import { demo, now } from "./fixtures.ts";
 
+describe("Lending Passport maths", () => {
+  it("counts today, gives no free points to an empty shop, and averages per recorded day", () => {
+    const empty = { ...demo(), customers: [], items: [], ledger: [] };
+    expect(passport(empty, now).score).toBe(0);
+    const day = { ...demo(), items: [], ledger: [
+      { id: "t1", ts: now - 3600e3, type: "sale", payType: "cash", customerId: null, amount: 500, items: [{ name: "2 kg Rice", qty: 1, price: 500 }] },
+      { id: "t2", ts: now - 1800e3, type: "udhaar", customerId: "c1", amount: 200, items: [] },
+    ] } as unknown as Parameters<typeof passport>[0];
+    const P = passport(day, now);
+    expect(P.daysRecorded).toBe(1);   // today counts
+    expect(P.total).toBe(500);
+    expect(P.avg).toBe(500);          // per day with entries, not divided by 40
+    expect(Number.isFinite(P.score)).toBe(true);
+  });
+});
+
 describe("Kirana rule parser", () => {
   it("records the money when asked to \"add it in the khata\", and uses the price the shopkeeper says", () => {
     const state = demo();
