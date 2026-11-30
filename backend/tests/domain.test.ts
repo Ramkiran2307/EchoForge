@@ -21,6 +21,13 @@ describe("Lending Passport maths", () => {
 });
 
 describe("Kirana rule parser", () => {
+  it("requires an explicit group when a call command mentions dues", () => {
+    const state = demo();
+    expect(understand("baaki ke liye call karo", state).scope).toBe("one");
+    expect(understand("sabko call karo", state).scope).toBe("due");
+    expect(understand("jinka mahine bhar se baaki hai unko call karo", state).scope).toBe("due");
+  });
+
   it("records the money when asked to \"add it in the khata\", and uses the price the shopkeeper says", () => {
     const state = demo();
     const ram = understand("Ram has taken 2 kg of rice for ₹2,000. He hasn't credited the amount, so he has said he will pay later. Could you add it in the KHATA?", state);

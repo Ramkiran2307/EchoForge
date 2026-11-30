@@ -534,22 +534,7 @@
           S.outbox.push({ ts: Date.now(), to: c.id, kind: "reminder", text: `Namaste ${c.short}, ${S.store.name} mein aapke ${m(bal)} baaki hain. UPI: upi://pay?pa=${S.store.upi}&am=${bal}` });
           store.save(); toast("WhatsApp · simulated", `Reminder + UPI link → ${c.short}`, "wa");
         });
-        $("[data-act=callnow]", root)?.addEventListener("click", async (e) => {
-          const button = e.currentTarget, c = cust(ui.khataSel);
-          if (!c) return;
-          button.disabled = true; button.querySelector("span").textContent = "Calling…";
-          try {
-            const started = await API.startCall(c.id);
-            toast(started.test_mode ? "Test call started" : "Call started",
-              started.test_mode ? `Test mode: Bolna is calling your own number for ${c.short}.` : `Bolna is calling ${c.short}. The result appears in Calls.`);
-            loadLive();
-            location.hash = "#calls";
-          } catch (error) {
-            toast("Call not started", error.message || "Try again.", "warn");
-          } finally {
-            button.disabled = false; const label = button.querySelector("span"); if (label) label.textContent = "Call now";
-          }
-        });
+        $$("[data-act=callnow]", root).forEach((button) => button.addEventListener("click", () => callOne(ui.khataSel)));
         $("[data-act=upi]", root)?.addEventListener("click", async (ev) => {
           const c = cust(ui.khataSel);
           const copy = async (text) => { try { await navigator.clipboard.writeText(text); } catch (_) {} };
@@ -642,15 +627,14 @@
             <div class="rows">${outbox.length ? outbox.map((o) => { const c = cust(o.to); return `<div class="row"><span class="wa-ic"><svg width="14" height="14"><use href="#i-wa"/></svg></span><span class="row__t" style="text-transform:none;font-weight:500;letter-spacing:0">${esc(o.text)}<small>${esc(c ? c.name : "")} · ${esc(o.kind)} · ${fmtTime(o.ts)}</small></span><span class="label label--muted">✓✓</span></div>`; }).join("") : `<div class="empty">Receipts aur reminders yahan dikhenge.</div>`}</div></div>
         </div>`;
       },
-      mount(root, arg) {
-        if (!API.DEMO_MODE) { paintLive(); loadLive(); }
+      mount(root) {
+        if (!API.DEMO_MODE) { paintLive(); loadLive(); checkProviderStatus(); }
         $("#demoHours", root).addEventListener("change", (e) => { S.settings.demoAnyHour = e.target.checked; store.save(); render(); });
         $("#callSpeak", root).addEventListener("change", (e) => { ui.callSpeak = e.target.checked; });
         $$("[data-sim]", root).forEach((b) => b.addEventListener("click", () => { ui.sim = b.dataset.sim; $$("[data-sim]", root).forEach((x) => x.classList.toggle("on", x === b)); }));
         $$("[data-call]", root).forEach((b) => b.addEventListener("click", () => callOne(b.dataset.call)));
         $("#callAll", root).addEventListener("click", () => callBatch());
         $$("[data-say]", root).forEach((b) => b.addEventListener("click", async () => { b.classList.add("is-on"); await say(b.dataset.say, true); b.classList.remove("is-on"); }));
-        if (arg && cust(arg)) setTimeout(() => callOne(arg), 400);
       },
     },
 
@@ -833,7 +817,7 @@
           <button class="bx" data-act="wa" type="button"><span>WhatsApp reminder</span><i><svg width="14" height="14"><use href="#i-wa"/></svg></i></button>
           <button class="bx" data-act="upi" type="button"><span>UPI link</span><i>⧉</i></button>
           ${API.DEMO_MODE ? "" : `<button class="bx" data-act="callnow" type="button"><span>Call now</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>`}
-          <a class="bx bx--red" href="#calls/${c.id}"><span>AI call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></a>
+          <button class="bx bx--red" data-act="callnow" type="button"><span>AI call</span><i><svg width="14" height="14"><use href="#i-arrow"/></svg></i></button>
         </span>
       </div>
       <div class="tl">${tl || `<div class="empty" style="margin-top:20px">${U(U("Abhi koi entry nahi."))}</div>`}</div>`;
@@ -1481,8 +1465,8 @@
   /* ------------------------------------------------- Live AI calls (Bolna)
      Rows come from Supabase; Realtime repaints the moment a call changes or finishes. */
   const LIVE = { calls: [], notes: [], tab: "scheduled", loaded: false, stop: null, shop: null, error: "" };
-  const LIVE_ACTIVE = new Set(["scheduled", "dispatching", "queued", "initiated", "ringing", "in-progress", "rescheduled", "call-disconnected"]);
-  const LIVE_STATUS = { scheduled: "Scheduled", dispatching: "Starting", queued: "Queued", initiated: "Dialling", ringing: "Ringing", "in-progress": "On call",
+  const LIVE_ACTIVE = new Set(["scheduled", "dispatching", "queued", "initiated", "ringing", "in-progress", "rescheduled", "call-disconnected", "start-unknown"]);
+  const LIVE_STATUS = { scheduled: "Scheduled", dispatching: "Starting", queued: "Queued", "start-unknown": "Awaiting provider confirmation", initiated: "Dialling", ringing: "Ringing", "in-progress": "On call",
     rescheduled: "Rescheduled", "call-disconnected": "Finishing", completed: "Completed", "no-answer": "No answer", busy: "Busy", failed: "Failed",
     error: "Error", canceled: "Canceled", stopped: "Stopped", skipped: "Skipped", "balance-low": "Bolna balance low" };
   const LIVE_FLAG = { verify_payment: "Verify payment", dispute: "Dispute", opt_out: "Opted out", not_reachable: "Not reachable", analysis_failed: "Check recording" };
@@ -1493,12 +1477,22 @@
     catch (error) { LIVE.error = error.message || "Could not load calls."; }
     paintLive();
   }
+  let checkingStatus = false, lastStatusCheck = 0;
+  async function checkProviderStatus() {
+    if (API.DEMO_MODE || current !== "calls" || document.hidden || checkingStatus || Date.now() - lastStatusCheck < 30000) return;
+    checkingStatus = true;
+    lastStatusCheck = Date.now();
+    try { await API.syncCallStatus(); await loadLive(); }
+    catch (error) { LIVE.error = error.message; paintLive(); }
+    finally { checkingStatus = false; }
+  }
+  setInterval(checkProviderStatus, 30000);
   function liveCard(k) {
     const c = cust(k.customer_id), r = k.result || {};
     const note = LIVE.notes.find((n) => n.call_id === k.id);
     const flags = [...new Set([...(note?.flags || []), ...(r.owner_flag?.required ? r.owner_flag.reasons || [] : [])])];
     const when = k.status === "scheduled" && k.scheduled_for ? `at ${fmtTime(k.scheduled_for)} · ${fmtDay(Date.parse(k.scheduled_for))}` : `${fmtDay(Date.parse(k.updated_at || k.created_at))} ${fmtTime(k.updated_at || k.created_at)}`;
-    const summary = k.summary || r.summary_for_owner || (k.error ? `Not placed: ${k.error.replace(/_/g, " ")}` : LIVE_ACTIVE.has(k.status) ? "Waiting for the call…" : "");
+    const summary = k.summary || r.summary_for_owner || (k.status === "start-unknown" ? "Check the call in the Bolna dashboard." : k.error ? `Not placed: ${k.error.replace(/_/g, " ")}` : LIVE_ACTIVE.has(k.status) ? "Waiting for the call…" : "");
     const promise = r.promise?.amount || r.promise?.date ? `${r.promise.amount ? m(r.promise.amount) : "Payment"}${r.promise.date ? " by " + new Date(r.promise.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""}` : "";
     return `<div class="live-card ${LIVE_ACTIVE.has(k.status) ? "is-active" : ""}">
       <div class="live-card__h"><span class="av" style="${avStyle(k.customer_id)}">${initials(c ? c.name : "?")}</span>
@@ -1520,7 +1514,7 @@
     const shown = lists[LIVE.tab];
     box.innerHTML = `
       <div class="live__h"><span class="label">AI calls · Bolna · live</span>
-        <div class="live__tabs">${[["scheduled", "Scheduled"], ["completed", "Completed"], ["promised", "Promised"]].map(([k, l]) => `<button type="button" data-live-tab="${k}" class="${LIVE.tab === k ? "on" : ""}">${l} <b>${lists[k].length}</b></button>`).join("")}</div></div>
+        <div class="live__tabs">${[["scheduled", "Upcoming / active"], ["completed", "Finished"], ["promised", "Promised"]].map(([k, l]) => `<button type="button" data-live-tab="${k}" class="${LIVE.tab === k ? "on" : ""}">${l} <b>${lists[k].length}</b></button>`).join("")}</div></div>
       ${LIVE.error ? `<div class="empty">${esc(LIVE.error)}</div>` : !LIVE.loaded ? `<div class="empty">Loading calls…</div>`
         : shown.length ? `<div class="live__grid">${shown.map(liveCard).join("")}</div>`
         : `<div class="empty">${{ scheduled: "No calls waiting. Use \"Call now\" on a customer's page, or the daily 10 am plan adds them.", completed: "Finished calls and their summaries appear here.", promised: "Customers who promised a date or amount appear here." }[LIVE.tab]}</div>`}`;
@@ -1544,7 +1538,7 @@
     });
     loadLive();
   }
-  const CALL = { running: false, timer: null };
+  const CALL = { running: false, starting: false, timer: null };
   function pickOutcome(c) {
     if (ui.sim !== "auto") return ui.sim;
     const od = D.overdueDays(S, c.id), late = c.late || od >= 45;
@@ -1571,16 +1565,16 @@
     note(`Starting a real call for ${c.short}…`);
     try {
       const started = await API.startCall(c.id);
-      note(started.test_mode
-        ? `Test mode: Bolna is calling YOUR number (set in BOLNA_TEST_PHONE) on behalf of ${c.short}. Pick up your phone.`
-        : `Bolna is calling ${c.short} now.`);
-      note("When the call ends, the summary appears under Completed above.");
-      toast(started.test_mode ? "Test call started" : "Call started", started.test_mode ? "Your phone will ring in a few seconds." : `Calling ${c.short}.`);
+      const message = started.test_mode ? "Test call requested for your configured test number." : `Call requested for ${c.short}.`;
+      note(message + " The Calls panel will show whether anyone answers.");
+      toast(LIVE_STATUS[started.status] || "Call requested", message);
       loadLive();
       return "started";
     } catch (error) {
-      note("Call not started: " + (error.message || "Try again."), "cust");
-      toast("Call not started", error.message || "Try again.", "warn");
+      const title = error.code === "duplicate_call" ? "Call already requested"
+        : ["bolna_down", "network"].includes(error.code) ? "Call status unconfirmed" : "Call not started";
+      note(title + ": " + error.message, "cust");
+      toast(title, error.message, "warn");
       return null;
     } finally {
       if (win) win.classList.remove("is-live");
@@ -1653,17 +1647,23 @@
   }
   async function callOne(cid) {
     const c = cust(cid);
-    if (CALL.running || !c || !canCall(c)) return;
-    if (current !== "calls") { location.hash = "#calls"; await sleep(300); }
-    await runCall(c);
-    refresh();
+    if (CALL.starting || CALL.running || !c || !canCall(c)) return;
+    CALL.starting = true;
+    try {
+      if (current !== "calls") { location.hash = "#calls"; await sleep(300); }
+      await runCall(c);
+      refresh();
+    } finally { CALL.starting = false; }
   }
   async function callBatch() {
-    if (CALL.running) return;
+    if (CALL.starting || CALL.running) return;
     if (API.DEMO_MODE && !callingNow()) return canCall({ id: "" });
-    const list = D.callList(S).filter((r) => r.ok);
-    for (const r of list) { if (current !== "calls") break; await runCall(r.c); await sleep(900); }
-    refresh();
+    CALL.starting = true;
+    try {
+      const list = D.callList(S).filter((r) => r.ok);
+      for (const r of list) { if (current !== "calls") break; await runCall(r.c); await sleep(900); }
+      refresh();
+    } finally { CALL.starting = false; }
   }
   async function voiceCall(run, r) {
     if (r.scope === "due") {

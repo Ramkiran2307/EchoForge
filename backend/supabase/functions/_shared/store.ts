@@ -31,6 +31,13 @@ export function supabaseStore(db: SupabaseClient): Store {
       if (!shop) return null;
       return { customer: { ...customer, balance: Number(customer.balance), last_promise_amount: customer.last_promise_amount == null ? null : Number(customer.last_promise_amount) }, shop };
     },
+    async callsToCheck(shop) {
+      return check(await db.rpc("kathai_calls_to_check", { p_shop: shop }), "check call statuses");
+    },
+    async reserveCall(shop, customer, recipient, test, request, scheduled) {
+      return check(await db.rpc("kathai_reserve_call", { p_shop: shop, p_customer: customer, p_recipient: recipient,
+        p_test: test, p_request: request, p_scheduled: scheduled }), "reserve call") as string | null;
+    },
     async insertCall(row) {
       return check(await db.from("calls").insert({ outcome: "queued", summary: "", ...row }).select(CALL_COLUMNS).single(), "insert call") as CallRow;
     },

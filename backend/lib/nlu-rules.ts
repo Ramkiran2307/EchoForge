@@ -165,6 +165,11 @@ const PHRASES: [RegExp, string][] = [
   [/\b(will|would|shall)? ?pay (it )?later\b|\bbaad (mein|me) (dega|degi|denge|de dega)\b/g, " udhaar "],   // "he will pay later"
   [/\bkholo\b|\bkhol\b|\bbanao\b|\bbana\b/g, " BANADO "],
 ];
+export function groupCallRequested(normalized: string) {
+    return /(?:^| )(?:sabko|sab ko|sabhi ko|everyone|everybody|all (?:the )?(?:overdue )?(?:customers|debtors)|andariki|andarini)(?: |$)/i.test(normalized)
+      || (/\bjinka\b/i.test(normalized) && /\bunko\b/i.test(normalized));
+  }
+
 export function normalize(raw: string, lang?: string) {
   let t = deva(teluguToTokens(String(raw || ""), lang)).toLowerCase();
   t = t.replace(/₹/g, " rs ").replace(/\brupaye\b|\brupay\b|\brupees?\b|\brs\.?/g, " rs ");
@@ -619,7 +624,7 @@ export function understand(raw: string, state: Context, opts: { sttConfidence?: 
   };
   if (intent === "new_customer") out.name = extractName(norm);
   if (intent === "price") out.price = p.amount;
-  if (intent === "call") out.scope = say("jinka", "sab", "sabko", "mahine", "baaki", "baki") && !ids.length ? "due" : "one";
+  if (intent === "call") out.scope = groupCallRequested(normalize(raw)) && !ids.length ? "due" : "one";
   return out;
 }
 

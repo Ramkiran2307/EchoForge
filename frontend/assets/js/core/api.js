@@ -144,13 +144,13 @@
   const CALL_ERRORS = {
     invalid_phone: "This customer's phone number is not valid. Fix it (10 digits, starting 6-9) and try again.",
     rate_limited: "Bolna is busy right now. Wait a minute and try again.",
-    bolna_down: "Bolna is not answering right now. The call was not placed; try again in a few minutes.",
+    bolna_down: "Bolna did not confirm whether the call was placed. Check the call in Bolna.",
   };
   async function startCall(customerId) {
     await init();
     if (!client || !session) throw new RequestError("unauthorized", "Sign in to your shop.", 401);
     let result;
-    try { result = await client.functions.invoke("start-call", { body: { customer_id: customerId } }); }
+    try { result = await client.functions.invoke("start-call", { body: { customer_id: customerId, request_id: crypto.randomUUID() } }); }
     catch { throw new RequestError("network", "Could not reach the calling service. Check your internet.", 0); }
     if (!result.error) return result.data;
     let detail = null;
@@ -158,6 +158,12 @@
     if (!detail && result.error.name === "FunctionsFetchError") throw new RequestError("network", "Could not reach the calling service. Check your internet.", 0);
     const code = detail?.code || "call_failed";
     throw new RequestError(code, CALL_ERRORS[code] || detail?.message || "The call could not be started.", result.error.context?.status || 0);
+  }
+  async function syncCallStatus() {
+    await init();
+    if (!client || !session) return;
+    const result = await client.functions.invoke("start-call", { body: { action: "sync_status" } });
+    if (result.error) throw new Error("Could not refresh call status from Bolna.");
   }
   async function liveCalls() {
     await init();
@@ -187,7 +193,7 @@
   }
 
   K.api = {
-    init, authClient, signOut, stt, saveEntry, startCall, liveCalls, watchCalls, noteUrl,
+    init, authClient, signOut, stt, saveEntry, startCall, liveCalls, syncCallStatus, watchCalls, noteUrl,
     onSession(listener) { listeners.add(listener); },
     get DEMO_MODE() { return !session || Boolean(K.auth?.isDemo()); },
     get available() { return Boolean(client); },

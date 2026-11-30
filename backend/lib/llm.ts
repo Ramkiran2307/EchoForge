@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { requiredEnv } from "./errors.ts";
-import { normalize, numberize, resolveSpokenCustomer, resolveSpokenItem, titleCase, understand as rules } from "./nlu-rules.ts";
+import { groupCallRequested, normalize, numberize, resolveSpokenCustomer, resolveSpokenItem, titleCase, understand as rules } from "./nlu-rules.ts";
 import type { ParsedAction, State } from "./types.ts";
 
 const intent = z.enum([
@@ -122,7 +122,7 @@ function normalizeExtraction(raw: z.infer<typeof extraction>, text: string, stat
     name: raw.intent === "new_customer" ? raw.customer_heard : undefined,
     price: raw.intent === "price" ? raw.amount : undefined,
     qty, packSize, corrected: raw.corrected,
-    scope: raw.intent === "call" ? (raw.customer_heard ? "one" : "due") : undefined,
+    scope: raw.intent === "call" ? (!raw.customer_heard && groupCallRequested(normalize(text)) ? "due" : "one") : undefined,
     confidence: Math.min(sttConfidence, raw.confidence, match), raw: text,
     normalized: normalize(text), llm_json: raw,
   };

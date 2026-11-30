@@ -18,7 +18,7 @@ beforeAll(async () => {
     "create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);" +
     "create table storage.objects (bucket_id text, name text); alter table storage.objects enable row level security;",
   );
-  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql", "005_razorpay_payment_links.sql", "006_remove_wrong_entries.sql", "007_payment_links_skip_removed.sql", "008_bolna_calls.sql", "009_bolna_skip_removed.sql"]) {
+  for (const file of ["001_init.sql", "002_operations.sql", "003_sample_data.sql", "004_remove_sample_data.sql", "005_razorpay_payment_links.sql", "006_remove_wrong_entries.sql", "007_payment_links_skip_removed.sql", "008_bolna_calls.sql", "009_bolna_skip_removed.sql", "010_reserve_call.sql"]) {
     await db.exec(readFileSync(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
   }
   await db.query("insert into auth.users values ($1), ($2)", [alice, bob]);
@@ -183,6 +183,30 @@ describe("KathAI migrations", () => {
     } finally {
       await db.exec("reset role");
     }
+  });
+
+  it("reserves one physical number across customers and never replays a handled request", async () => {
+    const other = crypto.randomUUID(), key = crypto.randomUUID();
+    await db.query("insert into customers(id, shop_id, name) values($1,$2,'Other test recipient')", [other, shop]);
+    const reserve = async (customer: string, id: string, scheduled: string | null = null) =>
+      (await db.query<{ id: string | null }>("select public.kathai_reserve_call($1,$2,'+919000000001',true,$3,$4) as id",
+        [shop, customer, id, scheduled])).rows[0].id;
+    const id = await reserve(other, key);
+    expect(id).toBeTruthy();
+    expect(await reserve(verma, crypto.randomUUID())).toBeNull();
+    await db.query("update calls set execution_id = 'one-shot' where id = $1", [id]);
+    await db.query("update calls set status='scheduled', updated_at=now()-interval '2 minutes' where id=$1", [id]);
+    expect(await reserve(verma, crypto.randomUUID())).toBeNull();
+    const check = () => db.query("select execution_id from public.kathai_calls_to_check($1)", [shop]);
+    expect((await check()).rows).toContainEqual({ execution_id: "one-shot" });
+    expect((await check()).rows).not.toContainEqual({ execution_id: "one-shot" });
+    await db.query("select public.kathai_bolna_event('one-shot','busy','{}')");
+    await db.query("select public.kathai_bolna_event('one-shot','queued','{}')");
+    expect((await db.query("select status from calls where id=$1", [id])).rows[0]).toEqual({status: "busy"});
+    expect(await reserve(other, key)).toBeNull();
+    const scheduled = (await db.query<{id: string}>("insert into calls(shop_id,customer_id,status,source) values($1,$2,'dispatching','scheduler') returning id", [shop, other])).rows[0].id;
+    expect(await reserve(other, crypto.randomUUID(), scheduled)).toBe(scheduled);
+    expect(await reserve(other, crypto.randomUUID(), scheduled)).toBeNull();
   });
 
   // runs last: it bumps the shop revision and changes stock, which earlier tests rely on

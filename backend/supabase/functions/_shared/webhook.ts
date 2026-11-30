@@ -60,6 +60,7 @@ export async function processEvent(executionId: string, payload: Payload, deps: 
   await store.log({ shop_id: call.shop_id, call_id: call.id, execution_id: executionId, direction: "webhook", endpoint: "status", body: { status } });
 
   // 'call-disconnected' is ignored: the recording and data arrive with 'completed'.
+  if (call.status !== status) return;
   if (status === "completed") {
     if (event.process) await completeCall(call, payload, deps);
     return;
@@ -71,7 +72,7 @@ export async function processEvent(executionId: string, payload: Payload, deps: 
     }
     return;
   }
-  if (UNANSWERED.has(status) && !bolnaWillRetry(status, payload)) await unanswered(call, payload, deps, false);
+  if (UNANSWERED.has(status) && (call.retry_plan === "none" || !bolnaWillRetry(status, payload))) await unanswered(call, payload, deps, false);
 }
 
 function bolnaWillRetry(status: string, payload: Payload) {
@@ -93,6 +94,16 @@ async function unanswered(call: CallRow, payload: Payload, deps: Deps, claimed: 
   if (!parties) return;
   const { customer, shop } = parties;
 
+  if (call.source === "manual") {
+    const status = payload.status === "completed" ? "no-answer" : payload.status;
+    const summary = status === "busy" ? customer.name + "'s line was busy."
+      : status === "no-answer" ? customer.name + " did not answer."
+      : "The call to " + customer.name + " did not connect (" + status + ").";
+    await store.updateCall(call.id, { status, outcome: "noanswer", summary, updated_at: now.toISOString() });
+    await store.notify({ shop_id: shop.id, customer_id: customer.id, call_id: call.id, kind: "not_reachable",
+      title: "Call did not connect", body: summary, flags: ["not_reachable"] });
+    return;
+  }
   if (tries < MAX_TRIES && call.retry_plan === "own_next_day") {
     // Bolna would not take the 1440-minute gap, so the next-day try is ours (11:00 IST tomorrow).
     await store.insertCall({ shop_id: call.shop_id, customer_id: call.customer_id, status: "scheduled", source: "retry",
@@ -134,13 +145,21 @@ async function completeCall(call: CallRow, payload: Payload, deps: Deps) {
   const transcript = String(payload.transcript ?? "").trim();
   const duration = Number(payload.conversation_duration ?? payload.telephony_data?.duration ?? 0) || 0;
   // Bolna can report 'completed' for a rejected call: no conversation means not answered.
-  if (!transcript || (duration === 0 && !/\buser:/i.test(transcript))) return unanswered(call, payload, deps, true);
+  if (duration === 0 && !/\buser:/i.test(transcript)) return unanswered(call, payload, deps, true);
 
   const parties = await loadParties(call, deps);
   if (!parties) return;
   const { customer, shop } = parties;
   const lines = transcript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   await store.updateCall(call.id, { transcript: lines, recording_url: payload.telephony_data?.recording_url ?? null, updated_at: now.toISOString() });
+
+  if (!transcript) {
+    const summary = payload.summary || customer.name + "'s call ended. Bolna supplied no transcript.";
+    await store.updateCall(call.id, { outcome: "completed", summary, updated_at: now.toISOString() });
+    await store.notify({ shop_id: shop.id, customer_id: customer.id, call_id: call.id, kind: "call_summary",
+      title: "Call finished: " + customer.name, body: summary, flags: ["analysis_failed"] });
+    return;
+  }
 
   const ownerLanguage = callLanguage(null, shop.settings?.reply, shop.settings?.lang);
   const analysis = await analyseCall({

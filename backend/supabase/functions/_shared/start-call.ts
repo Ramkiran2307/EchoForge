@@ -1,6 +1,7 @@
 // start-call: places one Bolna call for a customer.
 // Called by the app's "Call now" button (user session) or by the pg_cron dispatcher (internal token).
-import { callBody, startBolnaCall } from "./bolna.ts";
+import { processEvent } from "./webhook.ts";
+import { BOLNA_URL, callBody, startBolnaCall } from "./bolna.ts";
 import type { CallRow, Deps, LogEntry } from "./types.ts";
 import { CORS, inCallWindow, json, nextWindowStart, problem, safeEqual, toE164 } from "./util.ts";
 
@@ -14,7 +15,7 @@ export async function handleStartCall(req: Request, deps: Deps): Promise<Respons
   const apiKey = env("BOLNA_API_KEY"), agentId = env("BOLNA_AGENT_ID");
   if (!apiKey || !agentId) return problem(503, "not_configured", "AI calling is not set up yet (BOLNA_API_KEY / BOLNA_AGENT_ID).");
 
-  let input: { customer_id?: unknown; call_id?: unknown };
+  let input: { action?: unknown; customer_id?: unknown; call_id?: unknown; request_id?: unknown };
   try { input = await req.json(); } catch { return problem(400, "invalid_json", "Send a JSON body."); }
 
   // Who is asking: the scheduler (internal token) or a signed-in shop owner.
@@ -28,12 +29,33 @@ export async function handleStartCall(req: Request, deps: Deps): Promise<Respons
     if (!ownerShopId) return problem(404, "shop_missing", "Shop not found.");
   }
 
+  if (input.action === "sync_status" && ownerShopId) {
+    const pending = await store.callsToCheck(ownerShopId);
+    await Promise.all(pending.map(async (row) => {
+      const response = await deps.fetch(BOLNA_URL + "/executions/" + encodeURIComponent(row.execution_id), {
+        headers: { Authorization: "Bearer " + apiKey }, signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error("Bolna status lookup returned " + response.status);
+      const payload = await response.json();
+      // Only reconcile definitive outcomes. A late poll must never move a call back to ringing.
+      if (["completed", "busy", "no-answer", "failed", "error", "canceled", "stopped", "balance-low"].includes(payload.status)) {
+        await processEvent(row.execution_id, payload, deps);
+      }
+    }));
+    return json({ checked: pending.length });
+  }
+  if (input.action !== undefined) return problem(400, "invalid_action", "Unknown call action.");
+
   let scheduled: CallRow | null = null;
   let customerId = typeof input.customer_id === "string" ? input.customer_id : "";
   if (internal && typeof input.call_id === "string") {
     scheduled = await store.loadCall(input.call_id);
-    if (!scheduled || !["dispatching", "scheduled"].includes(scheduled.status)) return problem(409, "call_not_pending", "This scheduled call was already handled.");
+    if (!scheduled || scheduled.execution_id || !["dispatching", "scheduled"].includes(scheduled.status)) return problem(409, "call_not_pending", "This scheduled call was already handled.");
     customerId = scheduled.customer_id;
+  }
+  if (internal && !scheduled) return problem(400, "invalid_input", "A scheduled call_id is required.");
+  if (input.request_id != null && (typeof input.request_id !== "string" || !UUID.test(input.request_id))) {
+    return problem(400, "invalid_input", "Invalid request_id.");
   }
   if (!UUID.test(customerId)) return problem(400, "invalid_input", "customer_id is required.");
 
@@ -64,20 +86,19 @@ export async function handleStartCall(req: Request, deps: Deps): Promise<Respons
   const recipient = testMode ? testPhone! : toE164(customer.phone);
   if (!recipient) return skip(400, "invalid_phone", "This phone number is not valid for calling. Check the customer's number (10 digits, starting 6-9).");
 
-  const call = scheduled
-    ? { ...scheduled, test_mode: testMode }
-    : await store.insertCall({ shop_id: shop.id, customer_id: customer.id, status: "queued", source: "manual", attempt: 1, test_mode: testMode });
-  if (scheduled) await store.updateCall(call.id, { status: "queued", test_mode: testMode, updated_at: now.toISOString() });
+  const callId = await store.reserveCall(shop.id, customer.id, recipient, testMode,
+    typeof input.request_id === "string" ? input.request_id : null, scheduled?.id ?? null);
+  if (!callId) return problem(409, "duplicate_call", "A call is already active for this number or this request was already handled. Check Calls for its status.");
 
-  const log = (entry: LogEntry) => store.log({ ...entry, shop_id: shop.id, call_id: call.id });
-  const outcome = await startBolnaCall(deps.fetch, apiKey, callBody(agentId, recipient, customer, shop), log);
+  const log = (entry: LogEntry) => store.log({ ...entry, shop_id: shop.id, call_id: callId });
+  const outcome = await startBolnaCall(deps.fetch, apiKey, callBody(agentId, recipient, customer, shop, scheduled ? undefined : { enabled: false }), log);
   if (!outcome.ok) {
-    await store.updateCall(call.id, { status: "failed", error: outcome.code, updated_at: now.toISOString() });
+    await store.updateCall(callId, { status: outcome.code === "bolna_down" ? "start-unknown" : "failed", error: outcome.code, updated_at: now.toISOString() });
     return problem(outcome.httpStatus, outcome.code, outcome.message, outcome.retryAfter ? { retry_after_seconds: outcome.retryAfter } : {});
   }
-  await store.updateCall(call.id, {
+  await store.updateCall(callId, {
     execution_id: outcome.executionId, status: outcome.status, retry_plan: outcome.retryPlan, error: null, updated_at: now.toISOString(),
   });
   await store.updateCustomer(customer.id, { last_call_at: now.toISOString() });
-  return json({ status: outcome.status, execution_id: outcome.executionId, call_id: call.id, test_mode: testMode });
+  return json({ status: outcome.status, execution_id: outcome.executionId, call_id: callId, test_mode: testMode });
 }

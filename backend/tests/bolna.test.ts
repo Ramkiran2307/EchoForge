@@ -26,6 +26,18 @@ function memoryStore(person = customer()) {
     async shopForUser(userId) { return userId === "owner-1" ? SHOP : null; },
     async loadCall(id) { return calls.get(id) ?? null; },
     async loadCustomer(id) { return id === state.customer.id ? { customer: state.customer, shop: SHOP } : null; },
+    async callsToCheck(shop) {
+      return [...calls.values()].filter((c) => c.shop_id === shop && c.status === "queued" && c.execution_id)
+        .map((c) => ({ execution_id: c.execution_id!, status: c.status }));
+    },
+    async reserveCall(shop, customer, recipient, test, request, scheduled) {
+      if ([...calls.values()].some((c) => (request && c.request_id === request) ||
+          (c.recipient === recipient && ["queued", "start-unknown"].includes(c.status)))) return null;
+      const call = scheduled ? calls.get(scheduled) : await store.insertCall({ shop_id: shop, customer_id: customer, status: "queued", test_mode: test });
+      if (!call) return null;
+      Object.assign(call, { recipient, request_id: request, status: "queued" });
+      return call.id;
+    },
     async insertCall(row) {
       const call = { id: "call-" + ++n, execution_id: null, attempt: 1, retry_plan: null, retry_count: 0, source: "manual", test_mode: false,
         scheduled_for: null, result: null, processed_at: null, ...row } as CallRow & Record<string, unknown>;
@@ -143,8 +155,50 @@ describe("start-call", () => {
     expect(await res.json()).toMatchObject({ status: "queued", execution_id: "exec-1", test_mode: true });
     expect((seen[0].body as { recipient_phone_number: string }).recipient_phone_number).toBe("+919000000001");
     expect(seen[0].headers.Authorization).toBe("Bearer " + API_KEY);
-    expect([...state.calls.values()][0]).toMatchObject({ execution_id: "exec-1", status: "queued", test_mode: true, retry_plan: "bolna" });
+    expect([...state.calls.values()][0]).toMatchObject({ execution_id: "exec-1", status: "queued", test_mode: true, retry_plan: "none" });
     expect(state.customer.last_call_at).toBe(NIGHT.toISOString());
+  });
+
+  it("submits one manual attempt for a repeated command, including after completion", async () => {
+    const { store, state } = memoryStore();
+    const provider = bolnaOk();
+    const deps = { env: env({ ...BASE_ENV, BOLNA_MODE: "live" }), store, fetch: provider.fn, now: () => NOON };
+    const command = { customer_id: customer().id, request_id: crypto.randomUUID() };
+    expect((await handleStartCall(request(command), deps)).status).toBe(200);
+    expect((await handleStartCall(request({ ...command, request_id: crypto.randomUUID() }), deps)).status).toBe(409);
+    const event = { status: "busy" };
+    await processEvent("exec-1", event, deps);
+    await processEvent("exec-1", event, deps);
+    expect(state.notes).toHaveLength(1);
+    expect(state.notes[0].body).toContain("busy");
+    expect((await handleStartCall(request(command), deps)).status).toBe(409);
+    expect(provider.seen).toHaveLength(1);
+    expect(provider.seen[0].body).toMatchObject({ retry_config: { enabled: false } });
+    expect(state.calls.size).toBe(1);
+  });
+
+  it("recovers a missed no-answer webhook using only GET, once", async () => {
+    const { store, state } = memoryStore();
+    await store.insertCall({ shop_id: SHOP.id, customer_id: customer().id, execution_id: "old-exec", status: "queued", retry_plan: "none" });
+    const provider = fakeFetch((_url, init) => {
+      expect(init.method ?? "GET").toBe("GET");
+      return ok({ id: "old-exec", status: "completed", transcript: "", conversation_duration: 0 });
+    });
+    const deps = { env: env(BASE_ENV), store, fetch: provider.fn, now: () => NOON };
+    for (let i = 0; i < 2; i++) expect((await handleStartCall(request({ action: "sync_status" }), deps)).status).toBe(200);
+    expect(provider.seen.map((req) => req.url)).toEqual(["https://api.bolna.ai/executions/old-exec"]);
+    expect(state.notes).toHaveLength(1);
+    expect([...state.calls.values()][0].status).toBe("no-answer");
+  });
+
+  it("keeps a timed-out submission reserved and does not dial again", async () => {
+    const { store } = memoryStore();
+    const provider = fakeFetch(() => { throw new Error("timeout"); });
+    const deps = { env: env({ ...BASE_ENV, BOLNA_MODE: "live" }), store, fetch: provider.fn, now: () => NOON };
+    const body = { customer_id: customer().id };
+    expect((await handleStartCall(request(body), deps)).status).toBe(502);
+    expect((await handleStartCall(request(body), deps)).status).toBe(409);
+    expect(provider.seen).toHaveLength(1);
   });
 
   it("asks for a test number, and skips scheduled calls while in test mode", async () => {
@@ -266,7 +320,7 @@ describe("bolna-webhook", () => {
 
   it("waits while Bolna still has retries, then sends a WhatsApp reminder and flags 'not_reachable'", async () => {
     const { store, state } = memoryStore();
-    const call = await store.insertCall({ shop_id: SHOP.id, customer_id: customer().id, status: "queued", execution_id: "exec-2" });
+    const call = await store.insertCall({ shop_id: SHOP.id, customer_id: customer().id, status: "queued", execution_id: "exec-2", source: "scheduler" });
     const retry_config = { enabled: true, max_retries: 2, retry_on_statuses: ["no-answer", "busy"] };
     await processEvent("exec-2", { id: "exec-2", status: "no-answer", retry_count: 1, retry_config }, deps(store));
     expect(state.notes).toHaveLength(0);
@@ -278,7 +332,7 @@ describe("bolna-webhook", () => {
 
   it("schedules its own next-day retry when Bolna only took the 120-minute retry", async () => {
     const { store, state } = memoryStore();
-    await store.insertCall({ shop_id: SHOP.id, customer_id: customer().id, status: "queued", execution_id: "exec-3", retry_plan: "own_next_day" });
+    await store.insertCall({ shop_id: SHOP.id, customer_id: customer().id, status: "queued", execution_id: "exec-3", source: "scheduler", retry_plan: "own_next_day" });
     const retry_config = { enabled: true, max_retries: 1, retry_on_statuses: ["no-answer", "busy"] };
     await processEvent("exec-3", { id: "exec-3", status: "busy", retry_count: 1, retry_config }, deps(store));
     const next = [...state.calls.values()].find((c) => c.source === "retry");

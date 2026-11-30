@@ -73,6 +73,8 @@ export interface Store {
   loadCall(callId: string): Promise<CallRow | null>;
   /** Refreshes the customer's balance and oldest due date from the ledger first. */
   loadCustomer(customerId: string): Promise<{ customer: Customer; shop: Shop } | null>;
+  callsToCheck(shop: string): Promise<{execution_id: string; status: string}[]>;
+  reserveCall(shop: string, customer: string, recipient: string, test: boolean, request: string | null, scheduled: string | null): Promise<string | null>;
   insertCall(row: Partial<CallRow> & { shop_id: string; customer_id: string; status: string }): Promise<CallRow>;
   updateCall(id: string, patch: Record<string, unknown>): Promise<void>;
   /** Marks the call processed; true only for the first caller. */

@@ -39,18 +39,18 @@ export function userData(customer: Customer, shop: Shop) {
 }
 
 /** bypass_call_guardrails is deliberately never sent, so Bolna's calling-hour checks stay on. */
-export function callBody(agentId: string, recipient: string, customer: Customer, shop: Shop, retry = RETRY_CONFIG) {
+export function callBody(agentId: string, recipient: string, customer: Customer, shop: Shop, retry: typeof RETRY_CONFIG | { enabled: false } = RETRY_CONFIG) {
   return { agent_id: agentId, recipient_phone_number: recipient, user_data: userData(customer, shop), retry_config: retry };
 }
 
 export type StartResult =
-  | { ok: true; executionId: string; status: string; retryPlan: "bolna" | "own_next_day" }
+  | { ok: true; executionId: string; status: string; retryPlan: "none" | "bolna" | "own_next_day" }
   | { ok: false; httpStatus: number; code: string; message: string; retryAfter?: number };
 
 const FRIENDLY: Record<string, [number, string]> = {
   invalid_phone: [400, "This phone number is not valid for calling. Check the customer's number (10 digits, starting 6-9)."],
   rate_limited: [429, "Bolna is busy right now. Wait a minute and try again."],
-  bolna_down: [502, "Bolna is not answering right now. The call was not placed; try again in a few minutes."],
+  bolna_down: [502, "Bolna did not confirm whether the call was placed. Check the call in Bolna."],
   bolna_auth: [503, "Bolna rejected the API key. Check BOLNA_API_KEY in Supabase secrets."],
   bolna_rejected: [400, "Bolna did not accept this call."],
   bolna_trial: [403, "Your Bolna account is on a trial plan, so it only calls phone numbers verified in the Bolna dashboard. Verify this number in Bolna (or upgrade the plan), or switch to test mode to call your own verified number."],
@@ -87,11 +87,11 @@ export async function startBolnaCall(
     }
   };
 
-  let retryPlan: "bolna" | "own_next_day" = "bolna";
+  let retryPlan: "none" | "bolna" | "own_next_day" = body.retry_config.enabled ? "bolna" : "none";
   let reply = await send(body);
   // Bolna documents no maximum for retry_intervals_minutes. If it refuses the 1440-minute gap,
   // retry once after 2 hours and schedule the next-day attempt ourselves.
-  if (!("error" in reply) && reply.status === 400 && /retry|interval/i.test(messageOf(reply.data))) {
+  if (body.retry_config.enabled && !("error" in reply) && reply.status === 400 && /retry|interval/i.test(messageOf(reply.data))) {
     retryPlan = "own_next_day";
     reply = await send({ ...body, retry_config: FALLBACK_RETRY_CONFIG });
   }
@@ -104,7 +104,7 @@ export async function startBolnaCall(
   const message = messageOf(data);
   if (status === 429) return failure("rate_limited", undefined, Number(data?.retry_after_seconds) || 60);
   if (status === 401 || status === 403) return failure("bolna_auth");
-  if (status >= 500 || status === 0) return failure("bolna_down");
+  if (status >= 500 || status === 0 || (status >= 200 && status < 300)) return failure("bolna_down");
   // "Trial accounts can only make calls to verified phone numbers." is about the account, not the number's format.
   if (/trial/i.test(message) || /verif/i.test(message)) return failure("bolna_trial");
   if (/phone|number|e\.?164/i.test(message)) return failure("invalid_phone");
